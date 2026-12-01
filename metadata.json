@@ -1,0 +1,6 @@
+{
+  "name": "Atelier Manuel",
+  "description": "Studio de création, structuration et mise en page de manuels scolaires pédagogiques.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
