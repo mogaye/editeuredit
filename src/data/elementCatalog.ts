@@ -5,7 +5,9 @@ export type ElementCategoryId =
   | "encadres"
   | "tableaux"
   | "pedagogique"
+  | "formes"
   | "visuels"
+  | "references"
   | "sciences"
   | "langues";
 
@@ -21,7 +23,9 @@ export const ELEMENT_CATEGORIES: { id: ElementCategoryId; label: string }[] = [
   { id: "encadres", label: "Encadrés pédagogiques" },
   { id: "tableaux", label: "Tableaux" },
   { id: "pedagogique", label: "Formes pédagogiques & Quiz" },
+  { id: "formes", label: "Formes, SmartArt & Médias" },
   { id: "visuels", label: "Visuels & Schémas" },
+  { id: "references", label: "Références" },
   { id: "sciences", label: "Maths & Sciences" },
   { id: "langues", label: "Langues" },
 ];
@@ -32,8 +36,9 @@ export const ELEMENT_CATALOG: ElementCatalogItem[] = [
   { type: "section_title", label: "Titre H2", shortDesc: "Titre de partie numéroté", category: "texte" },
   { type: "subsection_title", label: "Titre H3", shortDesc: "Sous-titre de leçon", category: "texte" },
   { type: "paragraph", label: "Paragraphe", shortDesc: "Bloc de cours ou d'explication", category: "texte" },
-  { type: "bullet_list", label: "Liste à puces", shortDesc: "Points clés à puces", category: "texte" },
-  { type: "numbered_list", label: "Liste numérotée", shortDesc: "Liste ordonnée 1, 2, 3", category: "texte" },
+  { type: "textbox", label: "Zone de texte", shortDesc: "Bloc texte libre positionnable", category: "texte" },
+  { type: "bullet_list", label: "Liste à puces", shortDesc: "Points clés à puces personnalisables", category: "texte" },
+  { type: "numbered_list", label: "Liste numérotée", shortDesc: "Liste ordonnée simple ou multi-niveaux", category: "texte" },
   { type: "quote", label: "Citation", shortDesc: "Citation d'auteur avec source", category: "texte" },
 
   // Encadrés
@@ -67,15 +72,29 @@ export const ELEMENT_CATALOG: ElementCatalogItem[] = [
   { type: "classification", label: "Classement", shortDesc: "Trier par catégories", category: "pedagogique" },
   { type: "chrono_order", label: "Ordre chronologique", shortDesc: "Remettre les étapes dans l'ordre", category: "pedagogique" },
 
+  // Formes, SmartArt & Médias
+  { type: "shape", label: "Forme géométrique / Flèche", shortDesc: "Rectangles, bulles, étoiles, flèches", category: "formes" },
+  { type: "smartart_org", label: "Organigramme (SmartArt)", shortDesc: "Hiérarchie et relations", category: "formes" },
+  { type: "smartart_pyramid", label: "Pyramide (SmartArt)", shortDesc: "Niveaux empilés", category: "formes" },
+  { type: "pie_chart", label: "Diagramme circulaire", shortDesc: "Camembert de proportions", category: "formes" },
+  { type: "qr_code", label: "QR Code", shortDesc: "Lien scannable vers ressource", category: "formes" },
+  { type: "hyperlink", label: "Lien hypertexte", shortDesc: "Lien web cliquable annoté", category: "formes" },
+
   // Visuels
   { type: "illustration", label: "Image / Photo", shortDesc: "Illustration ou photo importée", category: "visuels" },
   { type: "schema", label: "Schéma", shortDesc: "Schéma légendé avec repères", category: "visuels" },
   { type: "map_visual", label: "Carte", shortDesc: "Carte géographique vectorielle", category: "visuels" },
   { type: "timeline", label: "Frise chronologique", shortDesc: "Repères historiques datés", category: "visuels" },
-  { type: "chart", label: "Graphique", shortDesc: "Diagramme en barres chiffré", category: "visuels" },
+  { type: "chart", label: "Graphique en barres", shortDesc: "Diagramme en barres chiffré", category: "visuels" },
   { type: "mindmap", label: "Carte mentale", shortDesc: "L'essentiel en branches", category: "visuels" },
   { type: "diagram", label: "Diagramme / Cycle", shortDesc: "Enchaînement logique d'étapes", category: "visuels" },
   { type: "portraits", label: "Portraits", shortDesc: "Galerie d'auteurs ou savants", category: "visuels" },
+
+  // Références
+  { type: "footnote", label: "Note de bas de page", shortDesc: "Référence ou précision numérotée", category: "references" },
+  { type: "illustration_table", label: "Table des illustrations", shortDesc: "Liste des figures et tableaux", category: "references" },
+  { type: "index_block", label: "Index thématique", shortDesc: "Notions clés et numéros de page", category: "references" },
+  { type: "bibliography_block", label: "Bibliographie / Sources", shortDesc: "Ouvrages et ressources citées", category: "references" },
 
   // Maths & Sciences
   { type: "math_formula", label: "Formule / Équation", shortDesc: "Écriture mathématique & fractions", category: "sciences" },

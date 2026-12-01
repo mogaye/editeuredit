@@ -1,36 +1,63 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ELEMENT_CATALOG } from "../data/elementCatalog";
+import {
+  SPECIAL_CATEGORIES,
+  SPECIAL_ELEMENTS,
+  createSpecialGraphicWidget,
+} from "../data/specialElementsCatalog";
 import { SEED_PAGE_BOOKS } from "../data/seedPageBooks";
 import { buildEpubBytes, buildWordDocumentHtml } from "./exportBook";
 import {
+  BULLET_STYLE_META,
+  MIN_WIDGET_HEIGHT,
+  MIN_WIDGET_WIDTH,
+  NUMBERING_STYLE_META,
   PAGE_HEIGHT,
   PAGE_TEMPLATE_META,
   PAGE_WIDTH,
   PRIMARY_SUBJECT_THEMES,
+  SHAPE_CATALOG,
+  applyMasterPageToPages,
+  autoReflowPage,
+  calculateSpineWidthMm,
   clampFrame,
   computeAutoNumbering,
+  computeBookStats,
   countBookWords,
   createBlankPage,
   createPageFromTemplate,
+  createShapeWidget,
   createTextbook,
+  createVersionSnapshot,
   createWidget,
   duplicatePage,
   duplicateTextbook,
   duplicateWidget,
   ensureWidgetFrames,
   findFreeSpot,
+  fixQualityIssue,
+  formatBulletMarker,
+  formatNumberedLines,
+  generateIllustrationTableItems,
+  generateIndexEntries,
+  getBookCompletionProgress,
+  getPageDimensions,
   getSpreadPageIndices,
   moveItem,
+  paginateLongTextToPages,
   parseImportedTextbook,
   reorderItems,
+  runFrenchTypographySpellCheck,
+  runQualityControlAudit,
+  searchAndReplaceInBook,
   serializeTextbook,
   snapToGrid,
   syncBookToc,
   updatePageWidget,
   validateNewTextbookInput,
 } from "./pageLogic";
-import type { PageTemplateId } from "../types/textbook";
+import type { MasterPage, PageTemplateId, Textbook } from "../types/textbook";
 
 test("validateNewTextbookInput checks required title, subject, and gradeLevel", () => {
   assert.equal(
@@ -52,15 +79,38 @@ test("validateNewTextbookInput checks required title, subject, and gradeLevel", 
   );
 });
 
-test("all 48 element catalog types instantiate with valid clamped frames", () => {
-  assert.equal(ELEMENT_CATALOG.length, 48);
+test("all 59 element catalog types instantiate with valid clamped frames", () => {
+  assert.equal(ELEMENT_CATALOG.length, 59);
   for (const item of ELEMENT_CATALOG) {
     const widget = createWidget(item.type);
     assert.equal(widget.type, item.type);
     assert.ok(widget.frame);
-    assert.ok(widget.frame!.width >= 120);
-    assert.ok(widget.frame!.height >= 44);
+    assert.ok(widget.frame!.width >= MIN_WIDGET_WIDTH);
+    assert.ok(widget.frame!.height >= MIN_WIDGET_HEIGHT);
   }
+});
+
+test("all 240 special graphic elements across 13 categories instantiate cleanly", () => {
+  assert.equal(SPECIAL_CATEGORIES.length, 13);
+  const categorySum = SPECIAL_CATEGORIES.reduce((sum, c) => sum + c.count, 0);
+  assert.equal(categorySum, 240);
+  assert.equal(SPECIAL_ELEMENTS.length, 240);
+
+  const seenIds = new Set<string>();
+  SPECIAL_ELEMENTS.forEach((item, idx) => {
+    assert.equal(item.num, idx + 1);
+    assert.ok(!seenIds.has(item.id), `Duplicate id ${item.id}`);
+    seenIds.add(item.id);
+
+    const w = createSpecialGraphicWidget(item.id);
+    assert.equal(w.type, "graphic_element");
+    assert.equal(w.graphicId, item.id);
+    assert.ok(w.frame);
+    assert.ok(w.frame!.width >= MIN_WIDGET_WIDTH);
+    assert.ok(w.frame!.height >= MIN_WIDGET_HEIGHT);
+    assert.ok(w.frame!.width <= PAGE_WIDTH);
+    assert.ok(w.frame!.height <= PAGE_HEIGHT);
+  });
 });
 
 test("all 22 page templates instantiate cleanly and support 5 subject themes", () => {
@@ -80,7 +130,7 @@ test("snapToGrid and clampFrame keep freeform elements inside A4 page bounds", (
 
   const clamped = clampFrame({ x: 700, y: -20, width: 200, height: 30, zIndex: 4 });
   assert.equal(clamped.width, 200);
-  assert.equal(clamped.height, 44);
+  assert.equal(clamped.height, MIN_WIDGET_HEIGHT);
   assert.equal(clamped.x, PAGE_WIDTH - 200);
   assert.equal(clamped.y, 0);
   assert.equal(clamped.zIndex, 4);
@@ -226,4 +276,193 @@ test("updatePageWidget, duplicateWidget, moveItem, duplicateTextbook, and JSON r
   assert.equal(imported.pages.length, book.pages.length);
   assert.deepEqual(getSpreadPageIndices(0, 6), [0, 1]);
   assert.deepEqual(getSpreadPageIndices(4, 5), [4]);
+});
+
+test("getPageDimensions handles all 6 formats, orientation, custom mm, sizeOverride, and margin presets", () => {
+  const a4Portrait = getPageDimensions({ pageSize: "A4", orientation: "portrait", margins: "normal" });
+  assert.deepEqual(a4Portrait, { width: 740, height: 1046, margin: 44, widthMm: 210, heightMm: 297 });
+
+  const a5Landscape = getPageDimensions({ pageSize: "A5", orientation: "landscape", margins: "narrow" });
+  assert.deepEqual(a5Landscape, { width: 740, height: 524, margin: 24, widthMm: 210, heightMm: 148 });
+
+  const b5Portrait = getPageDimensions({ pageSize: "B5", orientation: "portrait", margins: "normal" });
+  assert.equal(b5Portrait.widthMm, 176);
+  assert.equal(b5Portrait.heightMm, 250);
+
+  const fmt17x24 = getPageDimensions({ pageSize: "17x24", orientation: "portrait", margins: "normal" });
+  assert.equal(fmt17x24.widthMm, 170);
+  assert.equal(fmt17x24.heightMm, 240);
+
+  const square = getPageDimensions({ pageSize: "square", orientation: "portrait", margins: "normal" });
+  assert.equal(square.width, square.height);
+  assert.equal(square.widthMm, 210);
+
+  const custom = getPageDimensions({
+    pageSize: "custom",
+    customWidthMm: 200,
+    customHeightMm: 260,
+    orientation: "portrait",
+    margins: "wide",
+  });
+  assert.equal(custom.margin, 64);
+  assert.equal(custom.widthMm, 200);
+  assert.equal(custom.heightMm, 260);
+
+  const overrideDims = getPageDimensions(
+    { pageSize: "A4", orientation: "portrait", margins: "normal" },
+    { sizeOverride: "A5" }
+  );
+  assert.equal(overrideDims.widthMm, 148);
+  assert.equal(overrideDims.heightMm, 210);
+});
+
+test("bullets, single/multi-level numbering, and shape catalog work accurately", () => {
+  assert.equal(BULLET_STYLE_META.length, 12);
+  assert.equal(formatBulletMarker("check"), "✓");
+  assert.equal(formatBulletMarker("custom", "⭐"), "⭐");
+
+  assert.equal(NUMBERING_STYLE_META.length, 18);
+  const roman = formatNumberedLines(["Un", "Deux", "Trois"], "roman_upper");
+  assert.deepEqual(
+    roman.map((r) => r.marker),
+    ["I.", "II.", "III."]
+  );
+
+  const multi = formatNumberedLines(
+    ["Partie 1", "> Sous-partie A", "> Sous-partie B", "Partie 2"],
+    "multi_1_1"
+  );
+  assert.deepEqual(
+    multi.map((m) => [m.marker, m.indentLevel]),
+    [
+      ["1.1", 0],
+      ["1.1.1", 1],
+      ["1.1.2", 1],
+      ["1.2", 0],
+    ]
+  );
+
+  assert.equal(SHAPE_CATALOG.length, 28);
+  for (const s of SHAPE_CATALOG) {
+    const w = createShapeWidget(s.kind);
+    assert.equal(w.type, "shape");
+    assert.equal(w.shapeKind, s.kind);
+    assert.ok(w.frame);
+  }
+});
+
+test("spellcheck, illustration table, index entries, and book stats work accurately", () => {
+  const page = createBlankPage(1);
+  page.widgets.push(
+    createWidget("paragraph", {
+      title: "Texte test",
+      content: "Bonjour  les élèves! Voici un mot mot malgrés tout.",
+    })
+  );
+  const issues = runFrenchTypographySpellCheck(page);
+  assert.ok(issues.length >= 3);
+
+  const cm2 = SEED_PAGE_BOOKS[0];
+  const figItems = generateIllustrationTableItems(cm2);
+  assert.ok(figItems.length >= 1);
+
+  const idxEntries = generateIndexEntries(cm2);
+  assert.ok(idxEntries.length >= 1);
+
+  const stats = computeBookStats(cm2, cm2.pages[0]);
+  assert.equal(stats.totalPages, cm2.pages.length);
+  assert.ok(stats.totalWords > 200);
+  assert.ok(stats.estimatedReadingMinutes >= 1);
+});
+
+test("spine width, completion progress, autoReflowPage, and long text pagination work", () => {
+  assert.ok(calculateSpineWidthMm(120, 90) > calculateSpineWidthMm(40, 90));
+  assert.ok(calculateSpineWidthMm(100, 115) > calculateSpineWidthMm(100, 80));
+
+  const cm2 = SEED_PAGE_BOOKS[0];
+  const progress = getBookCompletionProgress(cm2);
+  assert.ok(progress >= 70 && progress <= 100);
+
+  const overlappingPage = createBlankPage(1);
+  overlappingPage.widgets = [
+    createWidget("paragraph", { title: "Bloc A", frame: { x: 44, y: 90, width: 320, height: 140, zIndex: 1 } }),
+    createWidget("paragraph", { title: "Bloc B", frame: { x: 44, y: 100, width: 320, height: 140, zIndex: 2 } }),
+  ];
+  const reflowed = autoReflowPage(overlappingPage, getPageDimensions(cm2));
+  const f0 = reflowed.widgets[0].frame!;
+  const f1 = reflowed.widgets[1].frame!;
+  assert.ok(f1.y >= f0.y + f0.height || f1.x >= f0.x + f0.width);
+
+  const longParagraphs = Array.from({ length: 14 }, (_, i) =>
+    `Paragraphe ${i + 1} : ${"Voici un développement pédagogique détaillé destiné aux élèves du collège pour expliquer la méthode étape par étape. ".repeat(3)}`
+  ).join("\n\n");
+  const paginated = paginateLongTextToPages("Chapitre paginé", longParagraphs, cm2);
+  assert.ok(paginated.length >= 2);
+  assert.equal(paginated[0].title, "Chapitre paginé");
+});
+
+test("searchAndReplaceInBook, master pages, version snapshots, and quality audit/fix work", () => {
+  const book = createTextbook({
+    title: "Sciences 5e",
+    subject: "SVT",
+    gradeLevel: "5e",
+    starterPack: "minimal",
+  });
+
+  const { updatedBook, matchCount } = searchAndReplaceInBook(book, "Sciences", "Biologie", false);
+  assert.ok(matchCount >= 1);
+  assert.ok(JSON.stringify(updatedBook).includes("Biologie"));
+
+  const master: MasterPage = {
+    id: "m_1",
+    name: "Gabarit SVT",
+    runningHeaderLeft: "SVT 5e",
+    runningHeaderRight: "Chapitre",
+    footerLeft: "Atelier",
+    footerRight: "2026",
+    pageBorder: "simple",
+    pageColor: "#fffdf7",
+    watermark: "SPÉCIMEN",
+    columns: 2,
+  };
+  const withMaster = applyMasterPageToPages(updatedBook, master, [updatedBook.pages[1].id]);
+  assert.equal(withMaster.pages[1].masterPageId, "m_1");
+  assert.equal(withMaster.pages[1].columns, 2);
+  assert.equal(withMaster.pages[1].watermark, "SPÉCIMEN");
+
+  const snap = createVersionSnapshot(withMaster, "Avant révision");
+  assert.equal(snap.label, "Avant révision");
+  assert.equal(snap.pageCount, withMaster.pages.length);
+
+  // Inject an out-of-bounds widget and empty page to verify preflight audit + 1-click fix
+  const brokenBook: Textbook = {
+    ...withMaster,
+    isbn: "",
+    pages: [
+      ...withMaster.pages,
+      {
+        ...createBlankPage(99),
+        widgets: [
+          createWidget("paragraph", {
+            title: "Débordement",
+            content: "Texte  avec erreur!",
+            frame: { x: 600, y: 980, width: 300, height: 180, zIndex: 2 },
+          }),
+        ],
+      },
+      createBlankPage(100),
+    ],
+  };
+  const issues = runQualityControlAudit(brokenBook);
+  assert.ok(issues.some((i) => i.category === "metadata"));
+  assert.ok(issues.some((i) => i.category === "empty_page"));
+  assert.ok(issues.some((i) => i.category === "typography"));
+
+  let fixed: Textbook = brokenBook;
+  for (const iss of issues) {
+    if (iss.fixable) fixed = fixQualityIssue(fixed, iss);
+  }
+  const remaining = runQualityControlAudit(fixed);
+  assert.ok(remaining.length < issues.length);
+  assert.ok(Boolean(fixed.isbn));
 });

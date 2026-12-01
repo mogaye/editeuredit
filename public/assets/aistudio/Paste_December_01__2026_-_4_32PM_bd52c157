@@ -1,0 +1,758 @@
+1. Tableau de bord principal
+- [ ] Afficher les projets récents.
+- [ ] Créer un nouveau livre.
+- [ ] Ouvrir un livre existant.
+- [ ] Dupliquer un livre.
+- [ ] Supprimer un livre.
+- [ ] Archiver un projet.
+- [ ] Renommer un projet.
+- [ ] Rechercher un livre.
+- [ ] Filtrer les livres par catégorie.
+- [ ] Organiser les livres par dossiers.
+- [ ] Afficher les couvertures des projets.
+- [ ] Afficher le nombre de pages de chaque livre.
+- [ ] Afficher la date de dernière modification.
+- [ ] Afficher le statut du projet : brouillon, en cours, terminé, publié.
+- [ ] Afficher la progression de création.
+- [ ] Afficher les projets favoris.
+- [ ] Accéder rapidement aux modèles.
+- [ ] Afficher les dernières modifications.
+- [ ] Afficher l'espace de stockage utilisé.
+- [ ] Afficher les notifications.
+2. Création et configuration d'un livre
+- [ ] Créer un livre vierge.
+- [ ] Créer un livre à partir d'un modèle.
+- [ ] Créer un livre avec l'IA.
+- [ ] Importer un document Word.
+- [ ] Importer un document PDF.
+- [ ] Importer un projet existant.
+- [ ] Définir le titre du livre.
+- [ ] Définir le sous-titre.
+- [ ] Définir l'auteur.
+- [ ] Ajouter plusieurs auteurs.
+- [ ] Ajouter le nom de l'éditeur.
+- [ ] Ajouter le logo de la maison d'édition.
+- [ ] Définir la matière.
+- [ ] Définir le niveau scolaire.
+- [ ] Définir le pays ou le programme scolaire.
+- [ ] Définir la langue.
+- [ ] Définir le public cible.
+- [ ] Définir le type de publication.
+- [ ] Définir le nombre de pages souhaité.
+- [ ] Définir le format du livre.
+- [ ] Définir l'orientation portrait ou paysage.
+- [ ] Définir les marges.
+- [ ] Définir le fond perdu.
+- [ ] Définir le mode de couleurs.
+- [ ] Configurer les informations de copyright.
+- [ ] Ajouter un ISBN.
+- [ ] Définir la date de publication.
+Formats disponibles : A4, A5, B5, 17 × 24 cm, format carré et dimensions personnalisées.
+3. Gestion de la structure du livre
+- [ ] Créer des parties.
+- [ ] Créer des chapitres.
+- [ ] Créer des sous-chapitres.
+- [ ] Créer des sections.
+- [ ] Créer des sous-sections.
+- [ ] Ajouter des titres et sous-titres.
+- [ ] Renommer les parties.
+- [ ] Renommer les chapitres.
+- [ ] Déplacer un chapitre.
+- [ ] Dupliquer un chapitre.
+- [ ] Supprimer un chapitre.
+- [ ] Réorganiser les chapitres par glisser-déposer.
+- [ ] Ajouter une introduction générale.
+- [ ] Ajouter un avant-propos.
+- [ ] Ajouter une préface.
+- [ ] Ajouter une conclusion générale.
+- [ ] Ajouter des annexes.
+- [ ] Ajouter une bibliographie.
+- [ ] Ajouter un glossaire.
+- [ ] Ajouter un index.
+- [ ] Ajouter des pages de remerciements.
+- [ ] Créer automatiquement un sommaire.
+- [ ] Générer un sommaire détaillé.
+- [ ] Créer plusieurs niveaux de sommaire.
+- [ ] Mettre à jour automatiquement les numéros de pages.
+- [ ] Générer une table des illustrations.
+- [ ] Générer une table des tableaux.
+4. Éditeur de texte et de rédaction
+- [ ] Écrire du texte.
+- [ ] Modifier du texte.
+- [ ] Copier et coller.
+- [ ] Couper du texte.
+- [ ] Annuler une action.
+- [ ] Rétablir une action.
+- [ ] Mettre en gras.
+- [ ] Mettre en italique.
+- [ ] Souligner.
+- [ ] Barrer du texte.
+- [ ] Modifier la couleur du texte.
+- [ ] Modifier la taille de la police.
+- [ ] Modifier le type de police.
+- [ ] Modifier l'alignement.
+- [ ] Modifier l'interligne.
+- [ ] Modifier les espacements.
+- [ ] Modifier les retraits.
+- [ ] Créer des listes numérotées.
+- [ ] Créer des listes à puces.
+- [ ] Créer des listes hiérarchiques.
+- [ ] Insérer des tableaux.
+- [ ] Fusionner des cellules.
+- [ ] Diviser des cellules.
+- [ ] Insérer des équations.
+- [ ] Insérer des caractères spéciaux.
+- [ ] Insérer des symboles scientifiques.
+- [ ] Insérer des notes de bas de page.
+- [ ] Insérer des citations.
+- [ ] Insérer des liens.
+- [ ] Insérer des références croisées.
+- [ ] Insérer des légendes.
+- [ ] Insérer des formules mathématiques.
+- [ ] Insérer des notes de l'éditeur.
+- [ ] Rechercher un mot.
+- [ ] Remplacer un mot.
+- [ ] Rechercher dans tout le livre.
+- [ ] Afficher le nombre de mots.
+- [ ] Afficher le nombre de caractères.
+- [ ] Compter les mots par chapitre.
+- [ ] Corriger l'orthographe.
+- [ ] Corriger la grammaire.
+- [ ] Corriger la ponctuation.
+- [ ] Vérifier la typographie française.
+5. Assistant d'intelligence artificielle
+Module stratégique
+- [ ] Générer un titre de livre.
+- [ ] Générer un sous-titre.
+- [ ] Proposer des idées de livres.
+- [ ] Générer un sommaire.
+- [ ] Organiser les parties.
+- [ ] Organiser les chapitres.
+- [ ] Générer un plan détaillé.
+- [ ] Rédiger une introduction.
+- [ ] Rédiger un chapitre.
+- [ ] Développer une section.
+- [ ] Résumer un texte.
+- [ ] Reformuler un texte.
+- [ ] Simplifier un texte.
+- [ ] Développer une explication.
+- [ ] Améliorer un texte.
+- [ ] Corriger les erreurs.
+- [ ] Adapter le niveau de langage.
+- [ ] Générer des définitions.
+- [ ] Générer des exemples.
+- [ ] Générer des études de cas.
+- [ ] Générer des citations à vérifier.
+- [ ] Générer des objectifs pédagogiques.
+- [ ] Générer des questions de réflexion.
+- [ ] Générer des exercices.
+- [ ] Générer des QCM.
+- [ ] Générer des sujets d'examen.
+- [ ] Générer des corrigés détaillés.
+- [ ] Générer des fiches de révision.
+- [ ] Générer des résumés de chapitre.
+- [ ] Générer des tableaux comparatifs.
+- [ ] Générer des chronologies.
+- [ ] Générer des glossaires.
+- [ ] Proposer des illustrations adaptées.
+- [ ] Analyser un chapitre.
+- [ ] Détecter les répétitions.
+- [ ] Détecter les incohérences.
+- [ ] Vérifier la cohérence entre les chapitres.
+- [ ] Adapter un contenu à un programme scolaire.
+- [ ] Générer le contenu à partir d'un document importé.
+- [ ] Accepter ou refuser les modifications proposées.
+- [ ] Conserver l'historique des réponses de l'IA.
+6. Bibliothèque de modèles de pages
+Le logiciel doit disposer d'une grande bibliothèque de modèles prédéfinis.
+
+Pages de début de livre
+- [ ] Couverture avant.
+- [ ] Faux-titre.
+- [ ] Page de titre.
+- [ ] Page de copyright.
+- [ ] Dédicace.
+- [ ] Remerciements.
+- [ ] Préface.
+- [ ] Avant-propos.
+- [ ] Présentation de l'auteur.
+- [ ] Guide d'utilisation.
+- [ ] Sommaire.
+Pages de cours
+- [ ] Ouverture de partie.
+- [ ] Ouverture de chapitre.
+- [ ] Présentation des objectifs.
+- [ ] Présentation du plan.
+- [ ] Page de cours classique.
+- [ ] Page de cours illustrée.
+- [ ] Page en deux colonnes.
+- [ ] Page avec tableau.
+- [ ] Page avec schéma.
+- [ ] Page avec chronologie.
+- [ ] Page avec citations.
+- [ ] Page avec définitions.
+- [ ] Page avec étude de cas.
+- [ ] Page de synthèse.
+- [ ] Page de bilan.
+Pages d'entraînement
+- [ ] Exercices.
+- [ ] QCM.
+- [ ] Questions de compréhension.
+- [ ] Travaux pratiques.
+- [ ] Études de documents.
+- [ ] Sujets type examen.
+- [ ] Sujets de dissertation.
+- [ ] Commentaires de texte.
+- [ ] Évaluations.
+- [ ] Corrigés.
+- [ ] Corrigés détaillés.
+- [ ] Barèmes de notation.
+Pages de fin
+- [ ] Conclusion générale.
+- [ ] Annexes.
+- [ ] Bibliographie.
+- [ ] Glossaire.
+- [ ] Index.
+- [ ] Table des illustrations.
+- [ ] Quatrième de couverture.
+Pour chaque type de page, prévoir plusieurs variantes graphiques et la possibilité de créer ses propres modèles.
+7. Éditeur graphique et conception des pages
+- [ ] Déplacer librement les éléments.
+- [ ] Redimensionner les éléments.
+- [ ] Faire pivoter les éléments.
+- [ ] Incliner les éléments.
+- [ ] Dupliquer les éléments.
+- [ ] Supprimer les éléments.
+- [ ] Grouper plusieurs éléments.
+- [ ] Dégrouper les éléments.
+- [ ] Verrouiller les éléments.
+- [ ] Déverrouiller les éléments.
+- [ ] Masquer les éléments.
+- [ ] Gérer les calques.
+- [ ] Modifier l'ordre des calques.
+- [ ] Modifier la transparence.
+- [ ] Ajouter des ombres.
+- [ ] Ajouter des bordures.
+- [ ] Ajouter des coins arrondis.
+- [ ] Ajouter des dégradés.
+- [ ] Ajouter des formes géométriques.
+- [ ] Ajouter des lignes.
+- [ ] Ajouter des flèches.
+- [ ] Ajouter des icônes.
+- [ ] Ajouter des cadres.
+- [ ] Ajouter des zones de texte.
+- [ ] Ajouter des zones d'image.
+- [ ] Ajouter des zones de couleur.
+- [ ] Ajouter des tableaux graphiques.
+- [ ] Modifier les arrière-plans.
+- [ ] Appliquer des textures.
+- [ ] Ajouter des motifs.
+- [ ] Utiliser une règle de mesure.
+- [ ] Utiliser des repères.
+- [ ] Utiliser une grille.
+- [ ] Activer l'alignement automatique.
+- [ ] Activer les guides intelligents.
+- [ ] Aligner à gauche, à droite, au centre et en haut.
+- [ ] Distribuer régulièrement les éléments.
+- [ ] Copier le style d'un élément.
+- [ ] Coller un style sur un autre élément.
+- [ ] Enregistrer un élément comme composant réutilisable.
+- [ ] Créer des compositions personnalisées.
+8. Gestion avancée des pages
+- [ ] Ajouter une page.
+- [ ] Insérer plusieurs pages.
+- [ ] Supprimer une page.
+- [ ] Dupliquer une page.
+- [ ] Déplacer une page.
+- [ ] Réorganiser les pages.
+- [ ] Sélectionner plusieurs pages.
+- [ ] Copier une page dans un autre livre.
+- [ ] Déplacer une page vers un autre chapitre.
+- [ ] Créer des pages blanches.
+- [ ] Créer des pages de séparation.
+- [ ] Créer des doubles pages.
+- [ ] Afficher les pages en vis-à-vis.
+- [ ] Afficher les miniatures.
+- [ ] Renommer les sections.
+- [ ] Définir une page de début de chapitre.
+- [ ] Créer différentes sections de pagination.
+- [ ] Définir les pages paires et impaires.
+- [ ] Gérer les pages recto et verso.
+- [ ] Créer des modèles de pages maîtres.
+- [ ] Appliquer une page maître à plusieurs pages.
+- [ ] Modifier une page maître.
+- [ ] Créer plusieurs pages maîtres.
+- [ ] Appliquer automatiquement les en-têtes.
+- [ ] Appliquer automatiquement les pieds de page.
+- [ ] Appliquer automatiquement les numéros de pages.
+- [ ] Insérer des pages de formats différents.
+- [ ] Afficher les dimensions exactes d'une page.
+- [ ] Détecter les pages vides involontaires.
+- [ ] Réorganiser automatiquement les pages après ajout de contenu.
+9. Bibliothèque d'images et illustrations
+- [ ] Importer des images depuis l'ordinateur.
+- [ ] Importer plusieurs images simultanément.
+- [ ] Importer des images depuis une URL.
+- [ ] Générer des images avec l'IA.
+- [ ] Générer des illustrations pédagogiques.
+- [ ] Générer des illustrations scientifiques.
+- [ ] Générer des illustrations historiques.
+- [ ] Générer des personnages.
+- [ ] Générer des paysages.
+- [ ] Générer des cartes géographiques.
+- [ ] Générer des schémas.
+- [ ] Générer des diagrammes.
+- [ ] Générer des infographies.
+- [ ] Générer des frises chronologiques.
+- [ ] Générer des graphiques.
+- [ ] Générer des images de couverture.
+- [ ] Supprimer les arrière-plans.
+- [ ] Recadrer les images.
+- [ ] Redimensionner les images.
+- [ ] Faire pivoter les images.
+- [ ] Ajuster la luminosité.
+- [ ] Ajuster le contraste.
+- [ ] Ajuster la saturation.
+- [ ] Modifier la transparence.
+- [ ] Ajouter des filtres.
+- [ ] Ajouter des bordures.
+- [ ] Ajouter des légendes.
+- [ ] Ajouter des crédits.
+- [ ] Ajouter un texte alternatif.
+- [ ] Remplacer une image sans modifier sa disposition.
+- [ ] Créer une bibliothèque personnelle.
+- [ ] Classer les images par catégories.
+- [ ] Rechercher une image.
+- [ ] Marquer les images comme favorites.
+- [ ] Détecter les images en basse résolution.
+- [ ] Détecter les images manquantes.
+- [ ] Vérifier les droits d'utilisation des images importées.
+10. Système de design et identité graphique
+- [ ] Créer une identité graphique.
+- [ ] Choisir une palette de couleurs.
+- [ ] Ajouter des couleurs personnalisées.
+- [ ] Enregistrer des palettes.
+- [ ] Choisir les polices.
+- [ ] Importer des polices autorisées.
+- [ ] Définir la police des titres.
+- [ ] Définir la police des sous-titres.
+- [ ] Définir la police du corps du texte.
+- [ ] Définir la police des citations.
+- [ ] Définir les tailles de titres.
+- [ ] Définir les styles de paragraphes.
+- [ ] Définir les styles de caractères.
+- [ ] Définir les couleurs des parties.
+- [ ] Définir le style des encadrés.
+- [ ] Définir le style des tableaux.
+- [ ] Définir le style des listes.
+- [ ] Définir le style des numéros de pages.
+- [ ] Définir le style des en-têtes.
+- [ ] Définir le style des pieds de page.
+- [ ] Créer plusieurs thèmes.
+- [ ] Enregistrer un thème personnalisé.
+- [ ] Dupliquer un thème.
+- [ ] Modifier un thème.
+- [ ] Appliquer un thème à tout le livre.
+- [ ] Appliquer un thème à une partie.
+- [ ] Appliquer un thème à une seule page.
+- [ ] Remplacer une couleur dans tout le livre.
+- [ ] Remplacer une police dans tout le livre.
+- [ ] Prévisualiser les changements avant application.
+- [ ] Restaurer l'ancien thème.
+11. Outils pédagogiques spécialisés
+- [ ] Créateur d'objectifs pédagogiques.
+- [ ] Créateur de compétences à acquérir.
+- [ ] Créateur de prérequis.
+- [ ] Créateur de plans de cours.
+- [ ] Créateur de définitions.
+- [ ] Créateur d'exemples.
+- [ ] Créateur d'applications pratiques.
+- [ ] Créateur de tableaux comparatifs.
+- [ ] Créateur de cartes mentales.
+- [ ] Créateur de schémas explicatifs.
+- [ ] Créateur de fiches de révision.
+- [ ] Créateur de fiches de lecture.
+- [ ] Créateur de fiches méthodologiques.
+- [ ] Créateur de résumés.
+- [ ] Créateur de bilans.
+- [ ] Créateur de synthèses.
+- [ ] Créateur de chronologies.
+- [ ] Créateur de glossaires.
+- [ ] Créateur de questionnaires.
+- [ ] Créateur de QCM.
+- [ ] Créateur de questions ouvertes.
+- [ ] Créateur de questions à trous.
+- [ ] Créateur d'exercices de correspondance.
+- [ ] Créateur de sujets de dissertation.
+- [ ] Créateur de commentaires de texte.
+- [ ] Créateur de sujets type examen.
+- [ ] Créateur de corrigés.
+- [ ] Créateur de barèmes.
+- [ ] Créateur de grilles d'évaluation.
+- [ ] Créateur de pages « À retenir ».
+- [ ] Créateur de pages « Attention ».
+- [ ] Créateur de pages « Astuce ».
+- [ ] Créateur de pages « Pour aller plus loin ».
+- [ ] Créateur de questions de réflexion.
+12. Gestion des tableaux, graphiques et formules
+- [ ] Créer un tableau.
+- [ ] Ajouter des lignes.
+- [ ] Ajouter des colonnes.
+- [ ] Fusionner des cellules.
+- [ ] Diviser des cellules.
+- [ ] Modifier les bordures.
+- [ ] Modifier les couleurs des cellules.
+- [ ] Modifier les dimensions.
+- [ ] Modifier l'alignement.
+- [ ] Ajouter des titres aux tableaux.
+- [ ] Ajouter des légendes.
+- [ ] Importer un tableau Excel.
+- [ ] Créer un graphique en barres.
+- [ ] Créer un graphique circulaire.
+- [ ] Créer un graphique linéaire.
+- [ ] Créer un graphique comparatif.
+- [ ] Modifier les données des graphiques.
+- [ ] Ajouter des axes et des légendes.
+- [ ] Créer des diagrammes.
+- [ ] Créer des organigrammes.
+- [ ] Créer des cartes conceptuelles.
+- [ ] Insérer des équations mathématiques.
+- [ ] Insérer des fractions.
+- [ ] Insérer des puissances.
+- [ ] Insérer des racines carrées.
+- [ ] Insérer des matrices.
+- [ ] Insérer des symboles scientifiques.
+- [ ] Numéroter automatiquement les équations.
+13. Couvertures et conception extérieure du livre
+
+
+
+
+
+
+
+
+globalbookspeer.com
+
+
+- [ ] Créer une première de couverture.
+- [ ] Créer une quatrième de couverture.
+- [ ] Créer le dos du livre.
+- [ ] Créer une couverture complète.
+- [ ] Choisir des modèles de couverture.
+- [ ] Générer une couverture avec l'IA.
+- [ ] Ajouter un titre.
+- [ ] Ajouter un sous-titre.
+- [ ] Ajouter le nom de l'auteur.
+- [ ] Ajouter le logo de l'éditeur.
+- [ ] Ajouter une illustration.
+- [ ] Ajouter une photographie.
+- [ ] Ajouter un résumé au dos.
+- [ ] Ajouter une biographie de l'auteur.
+- [ ] Ajouter un code ISBN.
+- [ ] Ajouter un code-barres.
+- [ ] Modifier les couleurs.
+- [ ] Modifier les polices.
+- [ ] Modifier les images.
+- [ ] Modifier les positions des éléments.
+- [ ] Calculer automatiquement la largeur du dos selon le nombre de pages et le papier.
+- [ ] Définir les dimensions de la couverture.
+- [ ] Ajouter les fonds perdus.
+- [ ] Prévisualiser la couverture en 2D.
+- [ ] Prévisualiser le livre en 3D.
+- [ ] Générer une maquette réaliste du livre.
+14. Gestion automatique de la mise en page
+C'est un module fondamental pour éviter que les utilisateurs aient à corriger manuellement chaque page.
+- [ ] Répartition automatique du texte.
+- [ ] Création automatique de nouvelles pages.
+- [ ] Liaison de plusieurs zones de texte.
+- [ ] Passage automatique du texte d'une page à l'autre.
+- [ ] Ajustement des colonnes.
+- [ ] Ajustement des marges.
+- [ ] Ajustement des espacements.
+- [ ] Gestion des paragraphes.
+- [ ] Gestion des sauts de page.
+- [ ] Gestion des sauts de section.
+- [ ] Gestion des titres et sous-titres.
+- [ ] Éviter les titres isolés en bas de page.
+- [ ] Éviter les lignes isolées en haut ou en bas de page.
+- [ ] Gestion des veuves et orphelines.
+- [ ] Habillage du texte autour des images.
+- [ ] Positionnement intelligent des illustrations.
+- [ ] Adaptation des images à leurs cadres.
+- [ ] Conservation des proportions des images.
+- [ ] Réajustement automatique après modification du texte.
+- [ ] Réajustement automatique après suppression d'une page.
+- [ ] Gestion des pages paires et impaires.
+- [ ] Conservation des styles lors du déplacement.
+- [ ] Détection des éléments qui se chevauchent.
+- [ ] Détection des textes qui débordent.
+- [ ] Détection des objets hors page.
+15. Contrôle qualité et vérification du livre
+- [ ] Vérifier l'orthographe.
+- [ ] Vérifier la grammaire.
+- [ ] Vérifier la conjugaison.
+- [ ] Vérifier la ponctuation.
+- [ ] Vérifier les majuscules.
+- [ ] Vérifier les espaces typographiques.
+- [ ] Vérifier la cohérence des titres.
+- [ ] Vérifier la numérotation des chapitres.
+- [ ] Vérifier la numérotation des exercices.
+- [ ] Vérifier la numérotation des illustrations.
+- [ ] Vérifier la numérotation des tableaux.
+- [ ] Vérifier le sommaire.
+- [ ] Vérifier les références croisées.
+- [ ] Vérifier les liens internes.
+- [ ] Vérifier les images manquantes.
+- [ ] Vérifier les polices manquantes.
+- [ ] Vérifier les images floues.
+- [ ] Vérifier les marges.
+- [ ] Vérifier les débordements.
+- [ ] Vérifier les éléments hors page.
+- [ ] Vérifier la cohérence des couleurs.
+- [ ] Vérifier les espaces blancs excessifs.
+- [ ] Vérifier les pages vides.
+- [ ] Vérifier la qualité des tableaux.
+- [ ] Vérifier la lisibilité.
+- [ ] Générer un rapport d'erreurs.
+- [ ] Proposer des corrections automatiques.
+- [ ] Permettre de corriger chaque problème depuis le rapport.
+16. Prévisualisation du livre
+- [ ] Aperçu d'une page.
+- [ ] Aperçu en double page.
+- [ ] Aperçu du livre entier.
+- [ ] Mode plein écran.
+- [ ] Zoom avant.
+- [ ] Zoom arrière.
+- [ ] Adapter à la fenêtre.
+- [ ] Afficher les marges.
+- [ ] Afficher les fonds perdus.
+- [ ] Afficher les repères.
+- [ ] Afficher les numéros de pages.
+- [ ] Prévisualiser les couleurs.
+- [ ] Prévisualiser les polices.
+- [ ] Prévisualiser la couverture.
+- [ ] Simuler un livre ouvert.
+- [ ] Simuler un livre fermé.
+- [ ] Simuler les pages imprimées.
+- [ ] Comparer deux versions.
+- [ ] Passer directement à une page.
+- [ ] Prévisualiser les modifications sans les appliquer définitivement.
+17. Exportation et publication
+- [ ] Exporter en PDF.
+- [ ] Exporter en PDF haute résolution.
+- [ ] Exporter en PDF pour impression.
+- [ ] Exporter en PDF pour écran.
+- [ ] Exporter en PDF avec compression.
+- [ ] Exporter une seule page.
+- [ ] Exporter une plage de pages.
+- [ ] Exporter toutes les pages en images.
+- [ ] Exporter en PNG.
+- [ ] Exporter en JPEG.
+- [ ] Exporter le contenu en DOCX.
+- [ ] Exporter en EPUB.
+- [ ] Exporter en HTML.
+- [ ] Exporter les éléments graphiques séparément.
+- [ ] Exporter le projet source modifiable.
+- [ ] Choisir le profil colorimétrique.
+- [ ] Incorporer les polices lorsque les licences le permettent.
+- [ ] Ajouter les fonds perdus.
+- [ ] Ajouter les traits de coupe.
+- [ ] Ajouter les repères d'impression.
+- [ ] Définir la résolution des images.
+- [ ] Choisir le niveau de compression.
+- [ ] Définir les métadonnées du PDF.
+- [ ] Protéger un PDF par mot de passe.
+- [ ] Générer une version numérique consultable.
+- [ ] Générer une version imprimable.
+18. Sauvegarde et gestion des versions
+- [ ] Sauvegarde automatique.
+- [ ] Enregistrement manuel.
+- [ ] Historique des modifications.
+- [ ] Restaurer une version précédente.
+- [ ] Comparer deux versions.
+- [ ] Dupliquer une version.
+- [ ] Renommer une version.
+- [ ] Enregistrer des points de restauration.
+- [ ] Récupérer un travail après une déconnexion.
+- [ ] Détecter les conflits de modifications.
+- [ ] Sauvegarder les images.
+- [ ] Sauvegarder les modèles.
+- [ ] Exporter une sauvegarde complète du projet.
+- [ ] Importer une sauvegarde.
+- [ ] Afficher la date de dernière sauvegarde.
+19. Collaboration et partage
+- [ ] Inviter un collaborateur.
+- [ ] Ajouter un co-auteur.
+- [ ] Ajouter un correcteur.
+- [ ] Ajouter un graphiste.
+- [ ] Ajouter un responsable éditorial.
+- [ ] Définir les rôles des collaborateurs.
+- [ ] Autoriser la lecture seule.
+- [ ] Autoriser la modification.
+- [ ] Autoriser les commentaires.
+- [ ] Partager un projet par lien.
+- [ ] Ajouter des commentaires sur une page.
+- [ ] Ajouter des annotations sur un texte.
+- [ ] Répondre aux commentaires.
+- [ ] Résoudre les commentaires.
+- [ ] Suivre les modifications.
+- [ ] Accepter ou refuser les modifications.
+- [ ] Voir qui a modifié une page.
+- [ ] Collaborer simultanément.
+- [ ] Recevoir des notifications.
+20. Bibliothèque personnelle
+- [ ] Enregistrer des modèles de pages.
+- [ ] Enregistrer des modèles de couverture.
+- [ ] Enregistrer des styles de titres.
+- [ ] Enregistrer des styles de paragraphes.
+- [ ] Enregistrer des encadrés.
+- [ ] Enregistrer des tableaux.
+- [ ] Enregistrer des palettes.
+- [ ] Enregistrer des polices favorites.
+- [ ] Enregistrer des illustrations.
+- [ ] Enregistrer des icônes.
+- [ ] Enregistrer des compositions.
+- [ ] Créer des dossiers.
+- [ ] Organiser par catégories.
+- [ ] Rechercher dans la bibliothèque.
+- [ ] Filtrer par type.
+- [ ] Dupliquer un élément.
+- [ ] Supprimer un élément.
+- [ ] Importer une bibliothèque.
+- [ ] Exporter une bibliothèque.
+- [ ] Partager une bibliothèque avec une équipe.
+21. Création de collections éditoriales
+Particulièrement utile pour une maison d'édition qui souhaite produire plusieurs manuels.
+- [ ] Créer une collection.
+- [ ] Nommer une collection.
+- [ ] Ajouter une description.
+- [ ] Définir un logo.
+- [ ] Définir une identité graphique commune.
+- [ ] Définir les couleurs de la collection.
+- [ ] Définir les polices de la collection.
+- [ ] Créer un modèle de couverture commun.
+- [ ] Créer des modèles de pages communs.
+- [ ] Ajouter plusieurs livres à une collection.
+- [ ] Créer des séries par niveau scolaire.
+- [ ] Dupliquer un livre pour un autre niveau.
+- [ ] Réutiliser les chapitres.
+- [ ] Réutiliser les exercices.
+- [ ] Réutiliser les illustrations.
+- [ ] Harmoniser les livres d'une même série.
+- [ ] Modifier l'identité graphique de toute une collection.
+22. Gestion des paramètres et du compte
+- [ ] Créer un compte.
+- [ ] Se connecter.
+- [ ] Se déconnecter.
+- [ ] Réinitialiser le mot de passe.
+- [ ] Modifier le profil.
+- [ ] Modifier l'adresse e-mail.
+- [ ] Modifier le mot de passe.
+- [ ] Ajouter une photo de profil.
+- [ ] Configurer la langue.
+- [ ] Configurer les préférences.
+- [ ] Choisir le thème clair ou sombre.
+- [ ] Configurer les notifications.
+- [ ] Consulter l'espace de stockage.
+- [ ] Consulter l'historique de connexion.
+- [ ] Supprimer son compte.
+- [ ] Consulter les conditions d'utilisation.
+- [ ] Consulter la politique de confidentialité.
+23. Administration de la plateforme
+Si ton logiciel devient un SaaS accessible à plusieurs utilisateurs :
+- [ ] Tableau de bord administrateur.
+- [ ] Gestion des utilisateurs.
+- [ ] Gestion des abonnements.
+- [ ] Gestion des paiements.
+- [ ] Gestion des formules tarifaires.
+- [ ] Gestion des quotas d'IA.
+- [ ] Gestion du stockage.
+- [ ] Gestion des modèles disponibles.
+- [ ] Gestion des bibliothèques publiques.
+- [ ] Gestion des catégories.
+- [ ] Gestion des signalements.
+- [ ] Gestion des comptes suspendus.
+- [ ] Gestion des rôles.
+- [ ] Statistiques d'utilisation.
+- [ ] Suivi des erreurs techniques.
+- [ ] Suivi des consommations d'API.
+- [ ] Gestion des clés et intégrations.
+- [ ] Gestion des notifications générales.
+- [ ] Gestion des factures.
+- [ ] Gestion du support client.
+- [ ] Gestion des sauvegardes.
+- [ ] Gestion des journaux d'activité.
+24. Sécurité et performance
+- [ ] Chiffrement des données sensibles.
+- [ ] Authentification sécurisée.
+- [ ] Gestion des permissions.
+- [ ] Protection contre les accès non autorisés.
+- [ ] Sauvegardes régulières.
+- [ ] Récupération après incident.
+- [ ] Limitation des requêtes abusives.
+- [ ] Protection des fichiers importés.
+- [ ] Contrôle des fichiers téléchargés.
+- [ ] Isolation des projets entre utilisateurs.
+- [ ] Gestion des sessions.
+- [ ] Journalisation des actions sensibles.
+- [ ] Optimisation des images.
+- [ ] Chargement progressif des pages.
+- [ ] Rendu efficace des gros documents.
+- [ ] Support des livres de plusieurs centaines de pages.
+- [ ] Prévention de la perte de données.
+- [ ] Compatibilité avec les navigateurs modernes.
+25. Accessibilité et expérience de lecture
+- [ ] Créer des PDF avec texte sélectionnable.
+- [ ] Ajouter des descriptions alternatives aux images.
+- [ ] Définir l'ordre de lecture.
+- [ ] Générer des signets PDF.
+- [ ] Créer des liens internes.
+- [ ] Créer des liens externes.
+- [ ] Vérifier le contraste des couleurs.
+- [ ] Proposer des tailles de texte lisibles.
+- [ ] Vérifier la lisibilité des tableaux.
+- [ ] Préparer des documents accessibles.
+- [ ] Créer une version adaptée à la lecture sur mobile.
+- [ ] Créer une version adaptée aux tablettes.
+26. Paramètres linguistiques et internationaux
+- [ ] Français.
+- [ ] Anglais.
+- [ ] Arabe.
+- [ ] Wolof.
+- [ ] Gestion des accents et caractères spéciaux.
+- [ ] Gestion des textes de droite à gauche.
+- [ ] Gestion des polices multilingues.
+- [ ] Dictionnaires de correction par langue.
+- [ ] Formats de dates personnalisables.
+- [ ] Formats numériques personnalisables.
+- [ ] Gestion des unités de mesure.
+- [ ] Adaptation des modèles à différentes langues.
+
+27. Les fonctionnalités les plus importantes à ne pas oublier
+En comparant cette architecture avec les fonctionnalités des logiciels professionnels de publication comme Adobe InDesign et les outils de publication multipages, je retiens particulièrement la gestion des pages maîtres, des styles réutilisables, des blocs de texte liés, des calques, de la pagination automatique et du contrôle avant impression. 
+adobe.com+2
+
+
+Voici les fonctionnalités qui doivent absolument être réussies :
+Indispensable
+Les 15 piliers du logiciel
+1. Éditeur de texte professionnel.
+2. Éditeur graphique libre.
+3. Gestion intelligente des pages.
+4. Bibliothèque de modèles.
+5. Gestion des chapitres.
+6. Assistant IA.
+7. Générateur d'illustrations.
+8. Design System.
+9. Pagination automatique.
+10. Sommaire automatique.
+11. Gestion des pages maîtres.
+12. Importation Word et PDF.
+13. Contrôle qualité.
+14. Export PDF professionnel.
+15. Sauvegarde et historique.
+
+Une dernière recommandation importante : ne cherche pas à développer toutes ces fonctionnalités simultanément. Construis d'abord un moteur de mise en page solide. C'est lui qui permettra de produire des livres de 200, 300 ou 500 pages sans que le design se dégrade à chaque modification.
+
+Cette liste constitue le périmètre fonctionnel de référence de ton futur logiciel.

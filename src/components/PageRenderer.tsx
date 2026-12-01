@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy, EyeOff, Lock, MessageSquare, Pencil, Plus, Trash2, Unlock } from "lucide-react";
 import type {
   PageWidget,
   Textbook,
@@ -10,11 +10,10 @@ import type {
 import {
   MIN_WIDGET_HEIGHT,
   MIN_WIDGET_WIDTH,
-  PAGE_HEIGHT,
-  PAGE_WIDTH,
   WIDGET_TYPE_LABELS,
   clampFrame,
   ensureWidgetFrames,
+  getPageDimensions,
   snapToGrid,
 } from "../utils/pageLogic";
 import { WidgetInlineEditor } from "./WidgetInlineEditor";
@@ -26,9 +25,12 @@ interface PageRendererProps {
   pageIndex: number;
   scale?: number;
   snapEnabled?: boolean;
+  showBleed?: boolean;
   interactive?: boolean;
   selectedWidgetId?: string | null;
   isActiveSheet?: boolean;
+  formatPainterActive?: boolean;
+  pageCommentsCount?: number;
   chapterLabel?: string;
   exerciseNumberByWidgetId?: Record<string, number>;
   figureNumberByWidgetId?: Record<string, number>;
@@ -40,21 +42,22 @@ interface PageRendererProps {
   onDuplicateWidget?: (widgetId: string) => void;
   onDeleteWidget?: (widgetId: string) => void;
   onDropNewWidget?: (type: WidgetType, x: number, y: number) => void;
+  onDropNewSpecialGraphic?: (graphicId: string, x: number, y: number) => void;
 }
 
 type ResizeDir = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 const QUICK_INSERT_TYPES: WidgetType[] = [
   "paragraph",
+  "textbox",
   "remember",
   "definition",
   "exercise",
   "quiz_qcm",
-  "fraction_visual",
+  "shape",
   "table_simple",
   "illustration",
-  "section_title",
-  "timeline",
+  "qr_code",
 ];
 
 export function PageRenderer({
@@ -63,9 +66,12 @@ export function PageRenderer({
   pageIndex,
   scale = 1,
   snapEnabled = true,
+  showBleed = false,
   interactive = false,
   selectedWidgetId = null,
   isActiveSheet = true,
+  formatPainterActive = false,
+  pageCommentsCount = 0,
   chapterLabel,
   exerciseNumberByWidgetId,
   figureNumberByWidgetId,
@@ -77,14 +83,25 @@ export function PageRenderer({
   onDuplicateWidget,
   onDeleteWidget,
   onDropNewWidget,
+  onDropNewSpecialGraphic,
 }: PageRendererProps) {
   const theme = getThemeColors(book.collectionTheme);
   const sheetRef = useRef<HTMLDivElement | null>(null);
-  const widgets = ensureWidgetFrames(page.widgets);
+  const { width: pageW, height: pageH, margin: pageMargin } = getPageDimensions(book, page);
+  const widgets = ensureWidgetFrames(page.widgets).map((w) => ({
+    ...w,
+    frame: w.frame ? clampFrame(w.frame, pageW, pageH) : w.frame,
+  }));
   const isCover = page.templateId === "cover";
   const isBackCover = page.templateId === "back_cover";
   const showAnswers = book.showAnswers !== false;
   const kidFriendlyFont = book.kidFriendlyFont ?? true;
+  const isRtl = book.language === "Arabe";
+  const bleedPx = Math.round((book.bleedMm ?? 3) * (pageW / 210));
+  const effectivePageColor = page.pageColor || book.pageColor || "#ffffff";
+  const effectiveBorder = page.pageBorder ?? book.pageBorder ?? "none";
+  const effectiveWatermark = (page.watermark ?? book.watermark ?? "").trim();
+  const effectiveColumns = page.columns ?? book.columns ?? 1;
 
   const [editingWidgetId, setEditingWidgetId] = useState<string | null>(null);
   const [dragGuides, setDragGuides] = useState<{ vCenter: boolean; hCenter: boolean }>({
@@ -135,15 +152,15 @@ export function PageRenderer({
 
         const centerX = nextX + sf.width / 2;
         const centerY = nextY + sf.height / 2;
-        const vCenter = Math.abs(centerX - PAGE_WIDTH / 2) <= 10;
-        const hCenter = Math.abs(centerY - PAGE_HEIGHT / 2) <= 10;
-        if (vCenter) nextX = Math.round(PAGE_WIDTH / 2 - sf.width / 2);
-        if (hCenter) nextY = Math.round(PAGE_HEIGHT / 2 - sf.height / 2);
+        const vCenter = Math.abs(centerX - pageW / 2) <= 10;
+        const hCenter = Math.abs(centerY - pageH / 2) <= 10;
+        if (vCenter) nextX = Math.round(pageW / 2 - sf.width / 2);
+        if (hCenter) nextY = Math.round(pageH / 2 - sf.height / 2);
         setDragGuides({ vCenter, hCenter });
 
         onUpdateWidgetFrame(
           active.widgetId,
-          clampFrame({ ...sf, x: nextX, y: nextY })
+          clampFrame({ ...sf, x: nextX, y: nextY }, pageW, pageH)
         );
       } else if (active.mode === "resize" && active.dir) {
         let { x, y, width, height } = sf;
@@ -177,7 +194,7 @@ export function PageRenderer({
 
         onUpdateWidgetFrame(
           active.widgetId,
-          clampFrame({ x, y, width, height, zIndex: sf.zIndex })
+          clampFrame({ x, y, width, height, zIndex: sf.zIndex }, pageW, pageH)
         );
       }
     };
@@ -195,7 +212,7 @@ export function PageRenderer({
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
     };
-  }, [interactive, onUpdateWidgetFrame, scale, snapEnabled]);
+  }, [interactive, onUpdateWidgetFrame, pageH, pageW, scale, snapEnabled]);
 
   const coverCfg = page.coverConfig ?? {
     layout: "sidebar",
@@ -212,20 +229,27 @@ export function PageRenderer({
       return;
     }
     const rect = sheetRef.current.getBoundingClientRect();
-    const x = Math.max(16, Math.min(PAGE_WIDTH - 260, Math.round((e.clientX - rect.left) / scale)));
-    const y = Math.max(40, Math.min(PAGE_HEIGHT - 160, Math.round((e.clientY - rect.top) / scale)));
+    const x = Math.max(16, Math.min(pageW - 260, Math.round((e.clientX - rect.left) / scale)));
+    const y = Math.max(40, Math.min(pageH - 160, Math.round((e.clientY - rect.top) / scale)));
     setQuickAddMenu({ x, y });
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!interactive || !onDropNewWidget || !sheetRef.current) return;
+    if (!interactive || !sheetRef.current) return;
     e.preventDefault();
     setDropActive(false);
-    const widgetType = e.dataTransfer.getData("application/x-widget-type") as WidgetType;
-    if (!widgetType) return;
     const rect = sheetRef.current.getBoundingClientRect();
     const x = snapToGrid((e.clientX - rect.left) / scale - 100);
     const y = snapToGrid((e.clientY - rect.top) / scale - 40);
+
+    const specialGraphicId = e.dataTransfer.getData("application/x-special-graphic-id");
+    if (specialGraphicId && onDropNewSpecialGraphic) {
+      onDropNewSpecialGraphic(specialGraphicId, x, y);
+      return;
+    }
+
+    const widgetType = e.dataTransfer.getData("application/x-widget-type") as WidgetType;
+    if (!widgetType || !onDropNewWidget) return;
     onDropNewWidget(widgetType, x, y);
   };
 
@@ -238,52 +262,54 @@ export function PageRenderer({
     <div
       className="textbook-sheet-wrapper relative mx-auto"
       style={{
-        width: `${Math.round(PAGE_WIDTH * scale)}px`,
-        height: `${Math.round(PAGE_HEIGHT * scale)}px`,
+        width: `${Math.round(pageW * scale)}px`,
+        height: `${Math.round(pageH * scale)}px`,
       }}
     >
-      <div
-        ref={sheetRef}
-        data-testid={`rendered-page-${page.id}`}
-        data-canvas-bg="true"
-        onClick={(e) => {
-          if (interactive) {
-            e.stopPropagation();
+        <div
+          ref={sheetRef}
+          data-testid={`rendered-page-${page.id}`}
+          data-canvas-bg="true"
+          dir={isRtl ? "rtl" : "ltr"}
+          onClick={(e) => {
+            if (interactive) {
+              e.stopPropagation();
+              onActivatePage?.();
+              onSelectWidget?.(null);
+              setEditingWidgetId(null);
+              setQuickAddMenu(null);
+            }
+          }}
+          onDoubleClick={(e) => {
+            if (interactive) {
+              onActivatePage?.();
+            }
+            handleCanvasDoubleClick(e);
+          }}
+          onDragOver={(e) => {
+            if (!interactive) return;
+            e.preventDefault();
+            setDropActive(true);
+          }}
+          onDragLeave={() => setDropActive(false)}
+          onDrop={(e) => {
             onActivatePage?.();
-            onSelectWidget?.(null);
-            setEditingWidgetId(null);
-            setQuickAddMenu(null);
-          }
-        }}
-        onDoubleClick={(e) => {
-          if (interactive) {
-            onActivatePage?.();
-          }
-          handleCanvasDoubleClick(e);
-        }}
-        onDragOver={(e) => {
-          if (!interactive) return;
-          e.preventDefault();
-          setDropActive(true);
-        }}
-        onDragLeave={() => setDropActive(false)}
-        onDrop={(e) => {
-          onActivatePage?.();
-          handleDrop(e);
-        }}
-        style={{
-          width: `${PAGE_WIDTH}px`,
-          height: `${PAGE_HEIGHT}px`,
-          transform: `scale(${scale})`,
-          transformOrigin: "top left",
-        }}
-        className={`textbook-sheet relative bg-white border shadow-[0_2px_12px_rgba(0,0,0,0.09)] overflow-hidden ${
+            handleDrop(e);
+          }}
+          style={{
+            width: `${pageW}px`,
+            height: `${pageH}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+            backgroundColor: isCover ? "#ffffff" : effectivePageColor,
+          }}
+        className={`textbook-sheet relative border shadow-[0_2px_12px_rgba(0,0,0,0.09)] overflow-hidden ${
           editingWidgetId ? "" : "select-none"
         } ${
           dropActive
             ? "border-blue-600 ring-2 ring-blue-300"
             : interactive && isActiveSheet
-            ? "border-[#b4b4ba]"
+            ? "border-blue-500/80 ring-2 ring-blue-500/15"
             : "border-[#d4d4d8]"
         }`}
       >
@@ -358,7 +384,8 @@ export function PageRenderer({
             {(headerLeft || headerRight) && (
               <header
                 data-canvas-bg="true"
-                className="absolute top-6 left-11 right-11 pb-2 border-b border-slate-200 flex items-center justify-between text-[11px] pointer-events-none"
+                style={{ left: `${pageMargin}px`, right: `${pageMargin}px` }}
+                className="absolute top-6 pb-2 border-b border-slate-200 flex items-center justify-between text-[11px] pointer-events-none"
               >
                 <span className="font-semibold truncate max-w-[55%]" style={{ color: theme.primaryHex }}>
                   {headerLeft}
@@ -370,7 +397,8 @@ export function PageRenderer({
             {(book.showPageNumbers || footerLeft || footerRight) && (
               <footer
                 data-canvas-bg="true"
-                className={`absolute bottom-6 left-11 right-11 pt-2 flex items-center justify-between text-[11px] text-slate-500 pointer-events-none ${
+                style={{ left: `${pageMargin}px`, right: `${pageMargin}px` }}
+                className={`absolute bottom-6 pt-2 flex items-center justify-between text-[11px] text-slate-500 pointer-events-none ${
                   footerLeft || footerRight ? "border-t border-slate-200" : ""
                 }`}
               >
@@ -388,6 +416,80 @@ export function PageRenderer({
           </>
         )}
 
+        {/* Page Border */}
+        {effectiveBorder !== "none" && !isCover && (
+          <div
+            data-canvas-bg="true"
+            style={{
+              left: `${Math.max(12, pageMargin - 16)}px`,
+              right: `${Math.max(12, pageMargin - 16)}px`,
+              top: "14px",
+              bottom: "14px",
+              borderStyle:
+                effectiveBorder === "double"
+                  ? "double"
+                  : effectiveBorder === "dashed"
+                  ? "dashed"
+                  : "solid",
+              borderWidth:
+                effectiveBorder === "double"
+                  ? "4px"
+                  : effectiveBorder === "thick"
+                  ? "3px"
+                  : "1.5px",
+              borderColor: theme.primaryHex,
+            }}
+            className="absolute pointer-events-none rounded-sm opacity-65"
+          />
+        )}
+
+        {/* Watermark */}
+        {effectiveWatermark && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden z-0"
+          >
+            <span
+              className="font-serif font-bold uppercase tracking-widest text-slate-900/10 -rotate-35 whitespace-nowrap"
+              style={{ fontSize: `${Math.round(Math.min(pageW, pageH) * 0.11)}px` }}
+            >
+              {effectiveWatermark}
+            </span>
+          </div>
+        )}
+
+        {/* Multi-column Layout Guides */}
+        {interactive && effectiveColumns > 1 && (
+          <div
+            data-canvas-bg="true"
+            style={{ left: `${pageMargin}px`, right: `${pageMargin}px` }}
+            className="no-print absolute top-16 bottom-14 grid gap-4 pointer-events-none z-0"
+          >
+            <div
+              className="w-full h-full grid gap-4"
+              style={{ gridTemplateColumns: `repeat(${effectiveColumns}, minmax(0, 1fr))` }}
+            >
+              {Array.from({ length: effectiveColumns }, (_, idx) => (
+                <div
+                  key={idx}
+                  className="border border-dashed border-blue-400/35 rounded bg-blue-50/10"
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Page Comments Pin */}
+        {interactive && pageCommentsCount > 0 && (
+          <div
+            title={`${pageCommentsCount} commentaire(s) sur cette page`}
+            className="no-print absolute top-2 right-2 z-20 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-[10px] font-semibold text-amber-900 pointer-events-none"
+          >
+            <MessageSquare className="w-3 h-3" aria-hidden="true" />
+            <span>{pageCommentsCount}</span>
+          </div>
+        )}
+
         {/* Interactive Alignment Guides */}
         {interactive && dragGuides.vCenter && (
           <div className="no-print absolute top-0 bottom-0 left-1/2 w-px bg-blue-500/70 pointer-events-none z-40" />
@@ -402,7 +504,37 @@ export function PageRenderer({
             data-canvas-bg="true"
             className="no-print absolute inset-x-14 top-1/3 border border-dashed border-zinc-300/80 rounded-xl p-8 text-center text-sm text-zinc-400 pointer-events-none"
           >
-            Feuille vierge — double-cliquez n'importe où ou choisissez un élément dans la bibliothèque à droite.
+            Feuille vierge — double-cliquez n'importe où ou choisissez un élément dans le ruban ou la bibliothèque.
+          </div>
+        )}
+
+        {/* Bleed & Crop Marks Guides */}
+        {showBleed && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none z-40"
+          >
+            <div
+              style={{
+                left: `${Math.max(6, bleedPx)}px`,
+                right: `${Math.max(6, bleedPx)}px`,
+                top: `${Math.max(6, bleedPx)}px`,
+                bottom: `${Math.max(6, bleedPx)}px`,
+              }}
+              className="absolute border border-dashed border-rose-500/75"
+            />
+            <span className="absolute top-1 left-2 text-[9px] font-mono text-rose-600 bg-white/80 px-1 rounded">
+              Fond perdu {book.bleedMm ?? 3} mm
+            </span>
+            {/* 4 Corner Crop Marks */}
+            <div className="absolute top-0 left-3 w-px h-3 bg-zinc-900" />
+            <div className="absolute top-3 left-0 w-3 h-px bg-zinc-900" />
+            <div className="absolute top-0 right-3 w-px h-3 bg-zinc-900" />
+            <div className="absolute top-3 right-0 w-3 h-px bg-zinc-900" />
+            <div className="absolute bottom-0 left-3 w-px h-3 bg-zinc-900" />
+            <div className="absolute bottom-3 left-0 w-3 h-px bg-zinc-900" />
+            <div className="absolute bottom-0 right-3 w-px h-3 bg-zinc-900" />
+            <div className="absolute bottom-3 right-0 w-3 h-px bg-zinc-900" />
           </div>
         )}
 
@@ -411,14 +543,29 @@ export function PageRenderer({
           const frame = widget.frame!;
           const selected = interactive && selectedWidgetId === widget.id;
           const isEditing = interactive && editingWidgetId === widget.id;
+          const isLocked = Boolean(widget.locked);
+          const isHidden = Boolean(widget.hidden);
           const isOnDarkCover =
             isCover &&
-            ((coverCfg.layout === "sidebar" && frame.x < 390) ||
+            ((coverCfg.layout === "sidebar" && frame.x < pageW * 0.52) ||
               coverCfg.layout === "centered");
 
-          if (!interactive && widget.type === "answer" && !showAnswers) {
+          if (!interactive && (isHidden || (widget.type === "answer" && !showAnswers))) {
             return null;
           }
+
+          const shadowCls =
+            widget.boxShadow === "lg"
+              ? "shadow-lg"
+              : widget.boxShadow === "md"
+              ? "shadow-md"
+              : widget.boxShadow === "sm"
+              ? "shadow-xs"
+              : "";
+
+          const rotationDeg = widget.rotation ?? 0;
+          const baseOpacity = widget.opacity !== undefined ? widget.opacity / 100 : 1;
+          const effectiveOpacity = isHidden && interactive ? Math.min(0.28, baseOpacity) : baseOpacity;
 
           return (
             <div
@@ -430,6 +577,8 @@ export function PageRenderer({
                 width: `${frame.width}px`,
                 height: `${frame.height}px`,
                 zIndex: selected || isEditing ? 30 : frame.zIndex ?? 2,
+                transform: rotationDeg !== 0 ? `rotate(${rotationDeg}deg)` : undefined,
+                opacity: effectiveOpacity,
               }}
               onClick={(e) => {
                 if (!interactive) return;
@@ -439,7 +588,7 @@ export function PageRenderer({
                 onSelectWidget?.(widget.id);
               }}
               onDoubleClick={(e) => {
-                if (!interactive) return;
+                if (!interactive || isLocked) return;
                 e.stopPropagation();
                 onActivatePage?.();
                 setQuickAddMenu(null);
@@ -453,7 +602,7 @@ export function PageRenderer({
                 }
               }}
               onPointerDown={(e) => {
-                if (!interactive || isEditing || e.button !== 0) return;
+                if (!interactive || isEditing || isLocked || e.button !== 0) return;
                 e.stopPropagation();
                 onActivatePage?.();
                 setQuickAddMenu(null);
@@ -466,11 +615,21 @@ export function PageRenderer({
                   startFrame: { ...frame },
                 };
               }}
-              className={`absolute rounded-lg ${
-                isEditing ? "cursor-text select-text" : interactive ? "cursor-move" : ""
+              className={`absolute rounded-lg ${shadowCls} ${
+                isEditing
+                  ? "cursor-text select-text"
+                  : isLocked
+                  ? "cursor-not-allowed"
+                  : interactive && formatPainterActive
+                  ? "cursor-crosshair"
+                  : interactive
+                  ? "cursor-move"
+                  : ""
               } ${
                 selected
                   ? "ring-2 ring-blue-600 ring-offset-2"
+                  : interactive && formatPainterActive
+                  ? "hover:ring-2 hover:ring-amber-500"
                   : interactive
                   ? "hover:ring-1 hover:ring-blue-400"
                   : ""
@@ -479,7 +638,9 @@ export function PageRenderer({
               {/* Floating Micro Toolbar */}
               {selected && (
                 <div
-                  className={`no-print absolute right-0 z-40 flex items-center gap-0.5 bg-slate-900 text-white rounded-md px-1.5 py-1 shadow-md text-[11px] ${
+                  className={`no-print absolute ${
+                    frame.x < 190 ? "left-0" : "right-0"
+                  } z-40 flex items-center gap-0.5 bg-slate-900 text-white rounded-md px-1.5 py-1 shadow-md text-[11px] whitespace-nowrap ${
                     frame.y < 42 ? "-bottom-8" : "-top-8"
                   }`}
                   onPointerDown={(e) => e.stopPropagation()}
@@ -488,12 +649,13 @@ export function PageRenderer({
                 >
                   <button
                     type="button"
+                    disabled={isLocked}
                     onClick={() =>
                       setEditingWidgetId((prev) =>
                         prev === widget.id ? null : widget.id
                       )
                     }
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-medium cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-medium cursor-pointer disabled:opacity-45 ${
                       isEditing
                         ? "bg-emerald-600 text-white"
                         : "bg-blue-600 hover:bg-blue-500 text-white"
@@ -510,6 +672,24 @@ export function PageRenderer({
                         <span>Éditer</span>
                       </>
                     )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateWidget?.(widget.id, { locked: !isLocked })}
+                    aria-label={isLocked ? "Déverrouiller" : "Verrouiller"}
+                    title={isLocked ? "Déverrouiller" : "Verrouiller"}
+                    className={`p-1 rounded cursor-pointer ${isLocked ? "bg-amber-600 text-white" : "hover:bg-slate-700"}`}
+                  >
+                    {isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateWidget?.(widget.id, { hidden: !isHidden })}
+                    aria-label={isHidden ? "Afficher" : "Masquer"}
+                    title={isHidden ? "Afficher" : "Masquer"}
+                    className={`p-1 rounded cursor-pointer ${isHidden ? "bg-amber-600 text-white" : "hover:bg-slate-700"}`}
+                  >
+                    <EyeOff className="w-3 h-3" />
                   </button>
                   <button
                     type="button"
@@ -553,6 +733,7 @@ export function PageRenderer({
               {/* 8 Resize Handles */}
               {selected &&
                 !isEditing &&
+                !isLocked &&
                 (
                   [
                     { dir: "nw", cls: "-top-1.5 -left-1.5 cursor-nwse-resize" },
@@ -583,7 +764,16 @@ export function PageRenderer({
                   />
                 ))}
 
-              <div className="w-full h-full">
+              <div
+                className="w-full h-full overflow-hidden"
+                style={{
+                  borderRadius: widget.borderRadius !== undefined ? `${widget.borderRadius}px` : undefined,
+                  borderWidth: widget.borderWidth ? `${widget.borderWidth}px` : undefined,
+                  borderStyle: widget.borderWidth ? "solid" : undefined,
+                  borderColor: widget.borderWidth ? widget.borderColor || "#334155" : undefined,
+                  background: widget.gradient || undefined,
+                }}
+              >
                 {isEditing ? (
                   <WidgetInlineEditor
                     widget={widget}

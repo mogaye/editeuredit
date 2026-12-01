@@ -56,6 +56,7 @@ async function startServer() {
       difficulty,
       sourceText,
       prompt,
+      targetLanguage,
     } = req.body ?? {};
 
     const effectivePrompt =
@@ -275,6 +276,135 @@ async function startServer() {
                 suggestedRewrite: { type: Type.STRING },
               },
               required: ["adapted", "summary", "complexWords"],
+            },
+          },
+        });
+        const raw = (response.text ?? "{}").trim();
+        return res.json({ result: JSON.parse(raw) });
+      }
+
+      // 5b. Correcteur d'orthographe et typographie approfondi
+      if (mode === "spellcheck") {
+        const textToCheck =
+          typeof sourceText === "string" && sourceText.trim()
+            ? sourceText.trim()
+            : effectivePrompt;
+        const response = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: `${contextHeader}\n\nRelis attentivement ce texte de manuel scolaire en français (orthographe, grammaire, ponctuation, accords). Donne un résumé clair des corrections proposées :\n\n${textToCheck}`,
+          config: {
+            systemInstruction:
+              "Tu es correcteur éditorial francophone expert pour les manuels scolaires.",
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                corrections: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+              },
+              required: ["summary"],
+            },
+          },
+        });
+        const raw = (response.text ?? "{}").trim();
+        return res.json({ result: JSON.parse(raw) });
+      }
+
+      // 5c. Traduction pédagogique
+      if (mode === "translate") {
+        const textToTranslate =
+          typeof sourceText === "string" && sourceText.trim()
+            ? sourceText.trim()
+            : effectivePrompt;
+        const lang = typeof targetLanguage === "string" && targetLanguage.trim()
+          ? targetLanguage.trim()
+          : "Anglais";
+        const response = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: `${contextHeader}\n\nTraduis fidèlement ce texte pédagogique en ${lang} en conservant la clarté scolaire :\n\n${textToTranslate}`,
+          config: {
+            systemInstruction:
+              "Tu es traducteur spécialisé en ouvrages scolaires et pédagogiques.",
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                translatedText: { type: Type.STRING },
+              },
+              required: ["translatedText"],
+            },
+          },
+        });
+        const raw = (response.text ?? "{}").trim();
+        return res.json({ result: JSON.parse(raw) });
+      }
+
+      // 5d. Plan complet de livre / création structurée par IA
+      if (mode === "book_outline") {
+        const response = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: `${contextHeader}\n\nCrée le plan complet et les premiers chapitres d'un manuel scolaire ou ouvrage pédagogique sur : ${effectivePrompt}.\nGénère un titre, un sous-titre et 4 chapitres structurés contenant chacun un titre, une synthèse de cours, un point clé "À retenir" et un exercice d'application.`,
+          config: {
+            systemInstruction:
+              "Tu es directeur de collection éditoriale francophone. Produis un plan complet de manuel structuré, rigoureux et directement exploitable.",
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                subtitle: { type: Type.STRING },
+                chapters: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      chapterTitle: { type: Type.STRING },
+                      summary: { type: Type.STRING },
+                      keyTakeaway: { type: Type.STRING },
+                      exercisePrompt: { type: Type.STRING },
+                    },
+                    required: ["chapterTitle", "summary", "keyTakeaway", "exercisePrompt"],
+                  },
+                },
+              },
+              required: ["title", "subtitle", "chapters"],
+            },
+          },
+        });
+        const raw = (response.text ?? "{}").trim();
+        return res.json({ result: JSON.parse(raw) });
+      }
+
+      // 5e. Résumé / Fiche de révision / Reformulation / Cohérence
+      if (mode === "summary" || mode === "reformulate" || mode === "revision_sheet" || mode === "coherence") {
+        const textSource =
+          typeof sourceText === "string" && sourceText.trim()
+            ? sourceText.trim()
+            : effectivePrompt;
+        const directiveMap: Record<string, string> = {
+          summary: "Rédige un résumé structuré et synthétique en 3 à 5 points clés.",
+          reformulate: "Reformule ce contenu dans un style pédagogique plus clair, fluide et engageant sans perdre aucune notion.",
+          revision_sheet: "Transforme ce contenu en fiche de révision complète (Définitions clés, Méthode, Piège à éviter).",
+          coherence: "Analyse la cohérence pédagogique, la progression et la clarté du texte/manuel fourni, et liste des recommandations précises.",
+        };
+        const response = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: `${contextHeader}\n\n${directiveMap[mode]}\n\nContenu :\n${textSource}`,
+          config: {
+            systemInstruction:
+              "Tu es auteur et conseiller éditorial scolaire francophone.",
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                text: { type: Type.STRING },
+                bullets: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ["title", "text"],
             },
           },
         });

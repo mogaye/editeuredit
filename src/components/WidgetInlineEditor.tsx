@@ -78,6 +78,37 @@ export function WidgetInlineEditor({
         </div>
       );
 
+    case "vocabulary":
+    case "index_block":
+      return (
+        <div className={`h-full border rounded-lg p-2.5 flex flex-col gap-1.5 ${tone.softBg} ${tone.border}`}>
+          <input
+            type="text"
+            value={widget.title}
+            onChange={(e) => onUpdate({ title: e.target.value })}
+            placeholder={widget.type === "index_block" ? "Index" : "Vocabulaire"}
+            className={`text-xs font-semibold ${inputBase}`}
+          />
+          <textarea
+            autoFocus
+            value={(widget.vocabEntries ?? []).map((v) => `${v.term} : ${v.definition}`).join("\n")}
+            onChange={(e) =>
+              onUpdate({
+                vocabEntries: e.target.value
+                  .split("\n")
+                  .filter((line) => line.trim())
+                  .map((line) => {
+                    const [term, ...rest] = line.split(":");
+                    return { term: (term ?? "").trim(), definition: rest.join(":").trim() };
+                  }),
+              })
+            }
+            placeholder="Terme : Page ou Définition (1 par ligne)"
+            className={`flex-1 w-full resize-none text-xs ${inputBase}`}
+          />
+        </div>
+      );
+
     case "bullet_list":
     case "numbered_list":
     case "objectives":
@@ -87,6 +118,8 @@ export function WidgetInlineEditor({
     case "schema":
     case "diagram":
     case "map_visual":
+    case "smartart_pyramid":
+    case "bibliography_block":
       return (
         <div
           className={`h-full border rounded-lg p-2.5 flex flex-col gap-1.5 ${
@@ -139,36 +172,6 @@ export function WidgetInlineEditor({
             onChange={(e) => onUpdate({ author: e.target.value })}
             placeholder="Auteur"
             className={`text-xs ${inputBase}`}
-          />
-        </div>
-      );
-
-    case "vocabulary":
-      return (
-        <div className={`h-full border rounded-lg p-2.5 flex flex-col gap-1.5 ${tone.softBg} ${tone.border}`}>
-          <input
-            type="text"
-            value={widget.title}
-            onChange={(e) => onUpdate({ title: e.target.value })}
-            placeholder="Vocabulaire"
-            className={`text-xs font-semibold ${inputBase}`}
-          />
-          <textarea
-            autoFocus
-            value={(widget.vocabEntries ?? []).map((v) => `${v.term} : ${v.definition}`).join("\n")}
-            onChange={(e) =>
-              onUpdate({
-                vocabEntries: e.target.value
-                  .split("\n")
-                  .filter((line) => line.trim())
-                  .map((line) => {
-                    const [term, ...rest] = line.split(":");
-                    return { term: (term ?? "").trim(), definition: rest.join(":").trim() };
-                  }),
-              })
-            }
-            placeholder="Terme : Définition (1 par ligne)"
-            className={`flex-1 w-full resize-none text-xs ${inputBase}`}
           />
         </div>
       );
@@ -356,6 +359,7 @@ export function WidgetInlineEditor({
     }
 
     case "chart":
+    case "pie_chart":
       return (
         <div className="h-full border border-slate-200 rounded-lg p-2.5 bg-white flex flex-col gap-1.5">
           <input
@@ -512,6 +516,7 @@ export function WidgetInlineEditor({
       );
 
     case "toc_group":
+    case "illustration_table":
       return (
         <div className="h-full border border-slate-200 rounded-lg p-2.5 bg-white flex flex-col gap-1.5">
           <div className="flex gap-1.5">
@@ -619,8 +624,118 @@ export function WidgetInlineEditor({
         </div>
       );
 
+    case "shape":
+      return (
+        <div className={`h-full border rounded-lg p-2.5 flex flex-col justify-center gap-1.5 bg-white ${tone.border}`}>
+          <input
+            type="text"
+            autoFocus
+            value={widget.title}
+            onChange={(e) => onUpdate({ title: e.target.value })}
+            placeholder="Texte principal de la forme..."
+            className={`text-xs font-semibold text-center ${inputBase}`}
+          />
+          <input
+            type="text"
+            value={widget.content}
+            onChange={(e) => onUpdate({ content: e.target.value })}
+            placeholder="Sous-texte optionnel..."
+            className={`text-xs text-center ${inputBase}`}
+          />
+        </div>
+      );
+
+    case "graphic_element":
+      return (
+        <div className={`h-full border rounded-lg p-2.5 flex flex-col gap-1.5 bg-white ${tone.border}`}>
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={widget.badge ?? ""}
+              onChange={(e) => onUpdate({ badge: e.target.value })}
+              placeholder="Repère / Badge"
+              className={`w-24 text-xs font-semibold ${inputBase}`}
+            />
+            <input
+              type="text"
+              autoFocus
+              value={widget.title}
+              onChange={(e) => onUpdate({ title: e.target.value })}
+              placeholder="Titre / Libellé..."
+              className={`flex-1 text-xs font-semibold ${inputBase}`}
+            />
+          </div>
+          {Array.isArray(widget.items) ? (
+            <textarea
+              value={widget.items.join("\n")}
+              onChange={(e) => onUpdate({ items: e.target.value.split("\n") })}
+              placeholder="1 ligne par élément..."
+              className={`flex-1 w-full resize-none text-xs ${inputBase}`}
+            />
+          ) : (
+            <textarea
+              value={widget.content}
+              onChange={(e) => onUpdate({ content: e.target.value })}
+              placeholder="Contenu ou sous-texte optionnel..."
+              className={`flex-1 w-full resize-none text-xs ${inputBase}`}
+            />
+          )}
+        </div>
+      );
+
+    case "smartart_org":
+      return (
+        <div className={`h-full border rounded-lg p-2.5 flex flex-col gap-1.5 bg-white ${tone.border}`}>
+          <input
+            type="text"
+            value={widget.content}
+            onChange={(e) => onUpdate({ content: e.target.value })}
+            placeholder="Boîte racine (sommet)"
+            className={`text-xs font-semibold ${inputBase}`}
+          />
+          <textarea
+            autoFocus
+            value={(widget.items ?? []).join("\n")}
+            onChange={(e) => onUpdate({ items: e.target.value.split("\n") })}
+            placeholder="Branche | Sous-élément 1, Sous-élément 2"
+            className={`flex-1 w-full resize-none text-xs ${inputBase}`}
+          />
+        </div>
+      );
+
+    case "qr_code":
+    case "hyperlink":
+      return (
+        <div className={`h-full border rounded-lg p-2.5 flex flex-col gap-1.5 bg-white ${tone.border}`}>
+          <input
+            type="text"
+            value={widget.title}
+            onChange={(e) => onUpdate({ title: e.target.value })}
+            placeholder="Titre"
+            className={`text-xs font-semibold ${inputBase}`}
+          />
+          <input
+            type="url"
+            autoFocus
+            value={widget.linkUrl ?? widget.content}
+            onChange={(e) => onUpdate({ linkUrl: e.target.value, content: e.target.value })}
+            placeholder="https://..."
+            className={`text-xs font-mono ${inputBase}`}
+          />
+          {widget.type === "qr_code" && (
+            <input
+              type="text"
+              value={widget.qrLabel ?? ""}
+              onChange={(e) => onUpdate({ qrLabel: e.target.value })}
+              placeholder="Texte explicatif..."
+              className={`text-xs ${inputBase}`}
+            />
+          )}
+        </div>
+      );
+
     default:
-      // paragraph, definition, theorem, rule, remark, warning, tip, culture, fill_blanks, math_formula, reading_text, science_experiment, mindmap, crossword, classification
+      // paragraph, textbox, footnote, definition, theorem, rule, remark, warning, tip, culture, fill_blanks, math_formula, reading_text, science_experiment, mindmap, crossword, classification
       return (
         <div
           className={`h-full border rounded-lg p-2.5 flex flex-col gap-1.5 ${

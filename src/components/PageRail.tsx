@@ -48,7 +48,7 @@ export function PageRail({
   return (
     <aside
       aria-label="Structure et sommaire du manuel"
-      className="w-full lg:w-[236px] lg:h-full min-h-0 shrink-0 bg-[#f5f5f6] border-b lg:border-b-0 lg:border-r border-[#d4d4d8] flex flex-col"
+      className="w-full lg:w-[240px] lg:h-full min-h-0 shrink-0 bg-[#f3f2f1] border-b lg:border-b-0 lg:border-r border-[#d4d4d8] flex flex-col"
     >
       <div className="px-3.5 py-2.5 border-b border-[#e4e4e7] shrink-0">
         <div className="flex items-center justify-between gap-2">

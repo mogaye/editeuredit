@@ -1,9 +1,12 @@
 import type {
+  BulletStyle,
   CollectionThemeId,
   NewTextbookInput,
+  NumberingStyle,
   PageSectionCategory,
   PageTemplateId,
   PageWidget,
+  ShapeKind,
   Textbook,
   TextbookPage,
   WidgetFrame,
@@ -16,8 +19,58 @@ export const PAGE_WIDTH = 740;
 export const PAGE_HEIGHT = 1046;
 export const PAGE_MARGIN = 44;
 export const GRID_SNAP = 8;
-export const MIN_WIDGET_WIDTH = 120;
-export const MIN_WIDGET_HEIGHT = 44;
+export const MIN_WIDGET_WIDTH = 80;
+export const MIN_WIDGET_HEIGHT = 36;
+
+export const PAGE_SIZE_META: Record<
+  import("../types/textbook").PageSize,
+  { label: string; widthMm: number; heightMm: number }
+> = {
+  A4: { label: "A4 (210 × 297 mm)", widthMm: 210, heightMm: 297 },
+  A5: { label: "A5 (148 × 210 mm)", widthMm: 148, heightMm: 210 },
+  B5: { label: "B5 (176 × 250 mm)", widthMm: 176, heightMm: 250 },
+  "17x24": { label: "Manuel 17 × 24 cm", widthMm: 170, heightMm: 240 },
+  square: { label: "Carré (210 × 210 mm)", widthMm: 210, heightMm: 210 },
+  custom: { label: "Personnalisé", widthMm: 210, heightMm: 297 },
+};
+
+const PX_PER_MM = PAGE_WIDTH / 210;
+
+export function getPageDimensions(
+  book?: Partial<Textbook> | null,
+  page?: Partial<TextbookPage> | null
+): { width: number; height: number; margin: number; widthMm: number; heightMm: number } {
+  const size = page?.sizeOverride ?? book?.pageSize ?? "A4";
+  const orientation = book?.orientation ?? "portrait";
+  const margins = book?.margins ?? "normal";
+
+  let widthMm = PAGE_SIZE_META[size]?.widthMm ?? 210;
+  let heightMm = PAGE_SIZE_META[size]?.heightMm ?? 297;
+  if (size === "custom") {
+    widthMm = Math.max(100, Math.min(420, Number(book?.customWidthMm) || 210));
+    heightMm = Math.max(100, Math.min(420, Number(book?.customHeightMm) || 297));
+  }
+
+  const rawW =
+    size === "A4"
+      ? PAGE_WIDTH
+      : size === "A5"
+      ? 524
+      : Math.round(widthMm * PX_PER_MM);
+  const rawH =
+    size === "A4"
+      ? PAGE_HEIGHT
+      : size === "A5"
+      ? 740
+      : Math.round(heightMm * PX_PER_MM);
+
+  const width = orientation === "landscape" ? rawH : rawW;
+  const height = orientation === "landscape" ? rawW : rawH;
+  const finalWidthMm = orientation === "landscape" ? heightMm : widthMm;
+  const finalHeightMm = orientation === "landscape" ? widthMm : heightMm;
+  const margin = margins === "narrow" ? 24 : margins === "wide" ? 64 : PAGE_MARGIN;
+  return { width, height, margin, widthMm: finalWidthMm, heightMm: finalHeightMm };
+}
 
 export function generateId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -52,46 +105,89 @@ export function findFreeSpot(
   width: number,
   height: number,
   preferredX = PAGE_MARGIN,
-  preferredY = 92
+  preferredY = 92,
+  pageW = PAGE_WIDTH,
+  pageH = PAGE_HEIGHT,
+  margin = PAGE_MARGIN
 ): WidgetFrame {
-  const safeW = Math.min(width, PAGE_WIDTH - PAGE_MARGIN * 2);
-  const safeH = Math.min(height, PAGE_HEIGHT - 160);
+  const safeW = Math.min(width, Math.max(MIN_WIDGET_WIDTH, pageW - margin * 2));
+  const safeH = Math.min(height, Math.max(MIN_WIDGET_HEIGHT, pageH - 140));
   const maxZ = widgets.reduce((m, w) => Math.max(m, w.frame?.zIndex ?? 1), 0);
+  const clampX = (val: number) =>
+    Math.max(margin, Math.min(pageW - safeW - margin, val));
+  const startX = clampX(preferredX);
 
   if (widgets.length === 0) {
-    return clampFrame({
-      x: snapToGrid(preferredX),
-      y: snapToGrid(preferredY),
-      width: safeW,
-      height: safeH,
-      zIndex: maxZ + 1,
-    });
+    return clampFrame(
+      {
+        x: snapToGrid(startX),
+        y: snapToGrid(preferredY),
+        width: safeW,
+        height: safeH,
+        zIndex: maxZ + 1,
+      },
+      pageW,
+      pageH
+    );
   }
 
-  let candidateY = preferredY;
-  for (const w of widgets) {
-    const f = w.frame;
-    if (!f) continue;
-    const horizontalOverlap =
-      preferredX < f.x + f.width - 8 && preferredX + safeW > f.x + 8;
-    const verticalOverlap =
-      candidateY < f.y + f.height + 10 && candidateY + safeH > f.y - 10;
-    if (horizontalOverlap && verticalOverlap) {
-      candidateY = f.y + f.height + 16;
+  const maxY = Math.max(88, pageH - 56 - safeH);
+  const candidateXs = Array.from(
+    new Set([startX, margin, clampX(pageW - safeW - margin)])
+  );
+
+  const overlapArea = (cx: number, cy: number): number => {
+    let area = 0;
+    for (const w of widgets) {
+      const f = w.frame;
+      if (!f) continue;
+      const ox = Math.max(0, Math.min(cx + safeW, f.x + f.width + 8) - Math.max(cx, f.x - 8));
+      const oy = Math.max(0, Math.min(cy + safeH, f.y + f.height + 10) - Math.max(cy, f.y - 10));
+      area += ox * oy;
+    }
+    return area;
+  };
+
+  let bestX = startX;
+  let bestY = Math.min(maxY, Math.max(88, preferredY));
+  let bestArea = Infinity;
+
+  for (const cx of candidateXs) {
+    for (let cy = 88; cy <= maxY; cy += 24) {
+      const area = overlapArea(cx, cy);
+      if (area === 0) {
+        return clampFrame(
+          {
+            x: snapToGrid(cx),
+            y: snapToGrid(cy),
+            width: safeW,
+            height: safeH,
+            zIndex: maxZ + 1,
+          },
+          pageW,
+          pageH
+        );
+      }
+      // Prefer lower/cleaner pockets when page is dense
+      if (area < bestArea || (area === bestArea && cy > bestY)) {
+        bestArea = area;
+        bestX = cx;
+        bestY = cy;
+      }
     }
   }
 
-  if (candidateY + safeH > PAGE_HEIGHT - 64) {
-    candidateY = Math.max(84, ((widgets.length * 24) % 420) + 84);
-  }
-
-  return clampFrame({
-    x: snapToGrid(preferredX),
-    y: snapToGrid(candidateY),
-    width: safeW,
-    height: safeH,
-    zIndex: maxZ + 1,
-  });
+  return clampFrame(
+    {
+      x: snapToGrid(bestX),
+      y: snapToGrid(bestY),
+      width: safeW,
+      height: safeH,
+      zIndex: maxZ + 1,
+    },
+    pageW,
+    pageH
+  );
 }
 
 export function ensureWidgetFrames(widgets: PageWidget[]): PageWidget[] {
@@ -471,6 +567,7 @@ export const WIDGET_TYPE_LABELS: Record<WidgetType, string> = {
   section_title: "Titre H2",
   subsection_title: "Titre H3",
   paragraph: "Paragraphe",
+  textbox: "Zone de texte",
   bullet_list: "Liste à puces",
   numbered_list: "Liste numérotée",
   quote: "Citation",
@@ -499,15 +596,25 @@ export const WIDGET_TYPE_LABELS: Record<WidgetType, string> = {
   crossword: "Mots croisés",
   classification: "Classement",
   chrono_order: "Ordre chronologique",
+  shape: "Forme / Icône",
+  smartart_org: "Organigramme",
+  smartart_pyramid: "Pyramide",
+  pie_chart: "Diagramme circulaire",
+  qr_code: "QR Code",
+  hyperlink: "Lien hypertexte",
+  footnote: "Note de bas de page",
+  bibliography_block: "Bibliographie / Sources",
+  illustration_table: "Table des illustrations",
+  index_block: "Index des notions",
   illustration: "Image / Photo",
   schema: "Schéma",
   map_visual: "Carte",
   timeline: "Frise chrono",
-  chart: "Graphique",
+  chart: "Graphique en barres",
   mindmap: "Carte mentale",
-  diagram: "Diagramme",
+  diagram: "Diagramme / Cycle",
   portraits: "Portraits",
-  math_formula: "Formule mathématique",
+  math_formula: "Formule / Équation",
   fraction_visual: "Fraction visuelle",
   measurement_table: "Tableau de mesures",
   science_experiment: "Expérience",
@@ -515,6 +622,7 @@ export const WIDGET_TYPE_LABELS: Record<WidgetType, string> = {
   reading_text: "Texte de lecture",
   conjugation: "Conjugaison",
   vocabulary: "Vocabulaire",
+  graphic_element: "Forme / Élément graphique",
 };
 
 export function validateNewTextbookInput(input: NewTextbookInput): string | null {
@@ -1115,6 +1223,133 @@ export function createWidget(
         { term: "Dénominateur", definition: "nombre placé au-dessous, indiquant le nombre total de parts égales." },
       ],
       frame: { x: 436, y: 156, width: 260, height: 204, zIndex: 2 },
+    },
+
+    // Nouveaux blocs Word & Formes
+    textbox: {
+      placement: "left",
+      tone: "slate",
+      badge: "",
+      title: "",
+      content: "Zone de texte libre — double-cliquez pour saisir votre contenu.",
+      frame: { x: 44, y: 160, width: 300, height: 120, zIndex: 3 },
+    },
+    shape: {
+      placement: "left",
+      tone: "cobalt",
+      shapeKind: "rounded_rect",
+      shapeFill: "#EFF6FF",
+      shapeStroke: "#1D4ED8",
+      badge: "",
+      title: "Texte dans la forme",
+      content: "",
+      frame: { x: 80, y: 180, width: 200, height: 120, zIndex: 3 },
+    },
+    smartart_org: {
+      placement: "full",
+      tone: "cobalt",
+      badge: "Organigramme",
+      title: "Structure hiérarchique",
+      content: "Direction générale",
+      items: ["Pôle Pédagogie | Programmes, Leçons", "Pôle Sciences | Maths, SVT", "Pôle Lettres | Français, Langues"],
+      frame: { x: 44, y: 200, width: 652, height: 210, zIndex: 2 },
+    },
+    smartart_pyramid: {
+      placement: "full",
+      tone: "amber",
+      badge: "Pyramide",
+      title: "Pyramide des niveaux",
+      content: "",
+      items: ["Sommet — Maîtrise & Synthèse", "Intermédiaire — Application guidée", "Base — Connaissances fondamentales"],
+      frame: { x: 100, y: 200, width: 540, height: 216, zIndex: 2 },
+    },
+    pie_chart: {
+      placement: "left",
+      tone: "cobalt",
+      badge: "Diagramme circulaire",
+      title: "Répartition en pourcentages",
+      content: "",
+      chartData: [
+        { label: "Cours", value: 40 },
+        { label: "Exercices", value: 35 },
+        { label: "Évaluation", value: 25 },
+      ],
+      frame: { x: 44, y: 200, width: 340, height: 208, zIndex: 2 },
+    },
+    qr_code: {
+      placement: "right",
+      tone: "navy",
+      badge: "QR Code",
+      title: "Ressource interactive",
+      content: "Scannez pour accéder au cours en ligne",
+      linkUrl: "https://eduscol.education.fr",
+      qrLabel: "Ressource numérique",
+      frame: { x: 448, y: 180, width: 248, height: 132, zIndex: 3 },
+    },
+    hyperlink: {
+      placement: "full",
+      tone: "cobalt",
+      badge: "Lien",
+      title: "Ressource numérique associée",
+      content: "Accéder à la fiche d'entraînement en ligne",
+      linkUrl: "https://eduscol.education.fr",
+      frame: { x: 44, y: 200, width: 420, height: 76, zIndex: 2 },
+    },
+    footnote: {
+      placement: "full",
+      tone: "slate",
+      badge: "1",
+      title: "Note de bas de page",
+      content: "1. Précision bibliographique ou définition complémentaire en bas de page.",
+      frame: { x: 44, y: 890, width: 652, height: 68, zIndex: 3 },
+    },
+    bibliography_block: {
+      placement: "full",
+      tone: "slate",
+      badge: "Sources",
+      title: "Bibliographie & Sitographie",
+      content: "",
+      items: [
+        "Ministère de l'Éducation nationale — Programmes officiels en vigueur.",
+        "Collection Atelier Manuel — Guide méthodologique de l'enseignant.",
+        "Ressources pédagogiques libres (Eduscol, Canopé).",
+      ],
+      frame: { x: 44, y: 200, width: 652, height: 172, zIndex: 2 },
+    },
+    illustration_table: {
+      placement: "full",
+      tone: "cobalt",
+      badge: "Table",
+      title: "Table des illustrations et figures",
+      content: "",
+      tocItems: [
+        { number: "Fig. 1", title: "Illustration principale", pageNumber: "9" },
+      ],
+      frame: { x: 44, y: 200, width: 652, height: 184, zIndex: 2 },
+    },
+    index_block: {
+      placement: "full",
+      tone: "navy",
+      badge: "A–Z",
+      title: "Index des notions clés",
+      content: "",
+      vocabEntries: [
+        { term: "Dénominateur", definition: "p. 8, p. 9" },
+        { term: "Fraction décimale", definition: "p. 10, p. 11" },
+        { term: "Numérateur", definition: "p. 8, p. 9" },
+      ],
+      frame: { x: 44, y: 200, width: 652, height: 184, zIndex: 2 },
+    },
+    graphic_element: {
+      placement: "left",
+      tone: "cobalt",
+      graphicId: "g_001_carre",
+      shapeFill: "#DBEAFE",
+      shapeStroke: "#1D4ED8",
+      badge: "",
+      title: "",
+      content: "",
+      frame: { x: 64, y: 160, width: 160, height: 140, zIndex: 3 },
     },
   };
 
@@ -1934,6 +2169,37 @@ export function createTextbook(input: NewTextbookInput): Textbook {
   const subject = input.subject.trim();
   const gradeLevel = input.gradeLevel.trim();
   const themeId = input.collectionTheme ?? "maths";
+  const primaryAuthor =
+    (input.author ?? "").trim() || input.authors?.[0] || "Équipe pédagogique";
+  const authorsList =
+    input.authors && input.authors.length > 0
+      ? input.authors
+      : primaryAuthor
+      ? [primaryAuthor]
+      : [];
+
+  const sharedMeta: Partial<Textbook> = {
+    targetAudience: input.targetAudience?.trim() || "",
+    publicationType: input.publicationType?.trim() || "Manuel scolaire",
+    targetPageCount: input.targetPageCount || 120,
+    authors: authorsList,
+    publisherLogoUrl: input.publisherLogoUrl,
+    isbn: input.isbn?.trim() || "",
+    copyright:
+      input.copyright?.trim() ||
+      `© ${new Date().getFullYear()} ${input.publisher?.trim() || "Éditions Scolaires"}`,
+    publicationDate:
+      input.publicationDate?.trim() || new Date().toISOString().slice(0, 10),
+    pageSize: input.pageSize ?? "A4",
+    customWidthMm: input.customWidthMm,
+    customHeightMm: input.customHeightMm,
+    orientation: input.orientation ?? "portrait",
+    margins: input.margins ?? "normal",
+    bleedMm: input.bleedMm ?? 3,
+    colorMode: input.colorMode ?? "cmyk",
+    status: "brouillon",
+    folder: input.folder?.trim() || "",
+  };
 
   if (input.starterPack === "blank") {
     return {
@@ -1952,6 +2218,7 @@ export function createTextbook(input: NewTextbookInput): Textbook {
       kidFriendlyFont: input.kidFriendlyFont ?? true,
       showPageNumbers: true,
       showAnswers: true,
+      ...sharedMeta,
       updatedAt: new Date().toISOString(),
       pages: [createBlankPage(1), createBlankPage(2)],
     };
@@ -1990,7 +2257,7 @@ export function createTextbook(input: NewTextbookInput): Textbook {
     gradeLevel,
     country: (input.country ?? "Programme officiel").trim(),
     language: (input.language ?? "Français").trim(),
-    author: (input.author ?? "").trim() || "Équipe pédagogique",
+    author: primaryAuthor,
     publisher: (input.publisher ?? "").trim() || "Éditions Scolaires",
     schoolName: (input.schoolName ?? "").trim(),
     academicYear: (input.academicYear ?? "2026–2027").trim(),
@@ -1998,6 +2265,7 @@ export function createTextbook(input: NewTextbookInput): Textbook {
     kidFriendlyFont: input.kidFriendlyFont ?? true,
     showPageNumbers: true,
     showAnswers: true,
+    ...sharedMeta,
     updatedAt: new Date().toISOString(),
     pages: fullTemplates.map((tpl) =>
       createPageFromTemplate(tpl, title, subject, gradeLevel, themeId)
@@ -2244,14 +2512,35 @@ export function parseImportedTextbook(jsonText: string): Textbook {
     gradeLevel: typeof c.gradeLevel === "string" ? c.gradeLevel : "",
     country: typeof c.country === "string" ? c.country : "",
     language: typeof c.language === "string" ? c.language : "Français",
+    targetAudience: typeof c.targetAudience === "string" ? c.targetAudience : undefined,
+    publicationType: typeof c.publicationType === "string" ? c.publicationType : undefined,
+    targetPageCount: typeof c.targetPageCount === "number" ? c.targetPageCount : undefined,
     author: typeof c.author === "string" ? c.author : "",
+    authors: Array.isArray(c.authors) ? c.authors : undefined,
     publisher: typeof c.publisher === "string" ? c.publisher : "",
     schoolName: typeof c.schoolName === "string" ? c.schoolName : "",
     academicYear: typeof c.academicYear === "string" ? c.academicYear : "",
+    isbn: typeof c.isbn === "string" ? c.isbn : undefined,
+    copyright: typeof c.copyright === "string" ? c.copyright : undefined,
+    publicationDate: typeof c.publicationDate === "string" ? c.publicationDate : undefined,
     collectionTheme: c.collectionTheme ?? "maths",
     kidFriendlyFont: c.kidFriendlyFont ?? true,
     showPageNumbers: c.showPageNumbers ?? true,
     showAnswers: c.showAnswers ?? true,
+    pageSize: c.pageSize ?? "A4",
+    customWidthMm: typeof c.customWidthMm === "number" ? c.customWidthMm : undefined,
+    customHeightMm: typeof c.customHeightMm === "number" ? c.customHeightMm : undefined,
+    bleedMm: typeof c.bleedMm === "number" ? c.bleedMm : 0,
+    colorMode: c.colorMode ?? "rgb",
+    orientation: c.orientation ?? "portrait",
+    margins: c.margins ?? "normal",
+    status: c.status ?? "brouillon",
+    folder: typeof c.folder === "string" ? c.folder : undefined,
+    favorite: Boolean(c.favorite),
+    archived: Boolean(c.archived),
+    masterPages: Array.isArray(c.masterPages) ? c.masterPages : undefined,
+    versions: Array.isArray(c.versions) ? c.versions : undefined,
+    aiHistory: Array.isArray(c.aiHistory) ? c.aiHistory : undefined,
     updatedAt: new Date().toISOString(),
     pages: c.pages.map((p) => ({
       ...p,
@@ -2349,3 +2638,909 @@ export function getSpreadPageIndices(
   const left = safeIndex % 2 === 0 ? safeIndex : safeIndex - 1;
   return left + 1 < totalPages ? [left, left + 1] : [left];
 }
+
+// ---------- Puces & Numérotation (simple + multi-niveaux) ----------
+
+export const BULLET_STYLE_META: {
+  id: BulletStyle;
+  symbol: string;
+  label: string;
+}[] = [
+  { id: "disc", symbol: "•", label: "Rond" },
+  { id: "square_sm", symbol: "▪", label: "Carré" },
+  { id: "arrow", symbol: "➢", label: "Flèche" },
+  { id: "check", symbol: "✓", label: "Coche / Validée" },
+  { id: "triangle", symbol: "➤", label: "Triangle" },
+  { id: "dash", symbol: "—", label: "Tiret" },
+  { id: "star", symbol: "★", label: "Étoile" },
+  { id: "big_dot", symbol: "●", label: "Gros point" },
+  { id: "circle", symbol: "○", label: "Petit rond vide" },
+  { id: "square_lg", symbol: "■", label: "Carré plein" },
+  { id: "diamond", symbol: "❖", label: "Losange" },
+  { id: "custom", symbol: "🔹", label: "Icône personnalisée" },
+];
+
+export function formatBulletMarker(style?: BulletStyle, customIcon?: string): string {
+  if (!style) return "•";
+  if (style === "custom") return customIcon?.trim() || "🔹";
+  return BULLET_STYLE_META.find((b) => b.id === style)?.symbol ?? "•";
+}
+
+export const NUMBERING_STYLE_META: {
+  id: NumberingStyle;
+  label: string;
+  example: string;
+  multilevel?: boolean;
+}[] = [
+  { id: "decimal", label: "1. 2. 3.", example: "1. 2. 3." },
+  { id: "roman_upper", label: "I. II. III.", example: "I. II. III." },
+  { id: "roman_lower", label: "i. ii. iii.", example: "i. ii. iii." },
+  { id: "alpha_upper", label: "A. B. C.", example: "A. B. C." },
+  { id: "alpha_lower", label: "a. b. c.", example: "a. b. c." },
+  { id: "alpha_paren", label: "a) b) c)", example: "a) b) c)" },
+  { id: "step", label: "Étape 1, Étape 2...", example: "Étape 1" },
+  { id: "dotted", label: "1.1 / 1.2 / 1.3", example: "1.1" },
+  { id: "chapter", label: "Chapitre 1, Chapitre 2", example: "Chapitre 1" },
+  { id: "lesson", label: "Leçon 1, Leçon 2", example: "Leçon 1" },
+  { id: "exercise", label: "Exercice 1, Exercice 2", example: "Exercice 1" },
+  // Multi-niveaux
+  { id: "multi_1_1", label: "1.1 (Multi-niveau)", example: "1.1", multilevel: true },
+  { id: "multi_1_1_1", label: "1.1.1 (Multi-niveau)", example: "1.1.1", multilevel: true },
+  { id: "multi_1_1_1_1", label: "1.1.1.1 (Multi-niveau)", example: "1.1.1.1", multilevel: true },
+  { id: "multi_roman", label: "I. (Multi-niveau)", example: "I.", multilevel: true },
+  { id: "multi_roman_alpha", label: "I.A (Multi-niveau)", example: "I.A", multilevel: true },
+  { id: "multi_roman_num", label: "I.A.1 (Multi-niveau)", example: "I.A.1", multilevel: true },
+  { id: "multi_roman_sub", label: "I.A.1.a (Multi-niveau)", example: "I.A.1.a", multilevel: true },
+];
+
+function toRoman(num: number): string {
+  const map: [number, string][] = [
+    [1000, "M"], [900, "CM"], [500, "D"], [400, "CD"],
+    [100, "C"], [90, "XC"], [50, "L"], [40, "XL"],
+    [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"],
+  ];
+  let n = Math.max(1, num);
+  let res = "";
+  for (const [val, sym] of map) {
+    while (n >= val) {
+      res += sym;
+      n -= val;
+    }
+  }
+  return res;
+}
+
+export interface FormattedListItem {
+  marker: string;
+  text: string;
+  indentLevel: number;
+}
+
+export function formatNumberedLines(
+  lines: string[],
+  style: NumberingStyle = "decimal"
+): FormattedListItem[] {
+  const counters = [0, 0, 0, 0];
+
+  return lines.map((rawLine, idx) => {
+    const leadingSpaces = rawLine.match(/^(\s+)/)?.[1].length ?? 0;
+    const explicitArrows = rawLine.match(/^(>+)\s*/)?.[1].length ?? 0;
+    const indentLevel = Math.min(
+      3,
+      explicitArrows > 0 ? explicitArrows : Math.floor(leadingSpaces / 2)
+    );
+    const text = rawLine.replace(/^(\s+|>\s*)/, "").trim();
+
+    if (indentLevel === 0) {
+      counters[0] += 1;
+      counters[1] = 0;
+      counters[2] = 0;
+      counters[3] = 0;
+    } else if (indentLevel === 1) {
+      if (counters[0] === 0) counters[0] = 1;
+      counters[1] += 1;
+      counters[2] = 0;
+      counters[3] = 0;
+    } else if (indentLevel === 2) {
+      if (counters[0] === 0) counters[0] = 1;
+      if (counters[1] === 0) counters[1] = 1;
+      counters[2] += 1;
+      counters[3] = 0;
+    } else {
+      if (counters[0] === 0) counters[0] = 1;
+      if (counters[1] === 0) counters[1] = 1;
+      if (counters[2] === 0) counters[2] = 1;
+      counters[3] += 1;
+    }
+
+    const n = idx + 1;
+    const alphaU = String.fromCharCode(64 + ((n - 1) % 26) + 1);
+    const alphaL = String.fromCharCode(96 + ((n - 1) % 26) + 1);
+
+    let marker = `${n}.`;
+    switch (style) {
+      case "decimal":
+        marker = `${n}.`;
+        break;
+      case "roman_upper":
+        marker = `${toRoman(n)}.`;
+        break;
+      case "roman_lower":
+        marker = `${toRoman(n).toLowerCase()}.`;
+        break;
+      case "alpha_upper":
+        marker = `${alphaU}.`;
+        break;
+      case "alpha_lower":
+        marker = `${alphaL}.`;
+        break;
+      case "alpha_paren":
+        marker = `${alphaL})`;
+        break;
+      case "step":
+        marker = `Étape ${n}`;
+        break;
+      case "dotted":
+        marker = `1.${n}`;
+        break;
+      case "chapter":
+        marker = `Chapitre ${n}`;
+        break;
+      case "lesson":
+        marker = `Leçon ${n}`;
+        break;
+      case "exercise":
+        marker = `Exercice ${n}`;
+        break;
+      case "multi_1_1":
+        marker = indentLevel === 0 ? `1.${counters[0]}` : `1.${counters[0]}.${counters[1]}`;
+        break;
+      case "multi_1_1_1":
+        marker =
+          indentLevel === 0
+            ? `1.1.${counters[0]}`
+            : `1.${counters[0]}.${counters[1]}`;
+        break;
+      case "multi_1_1_1_1":
+        marker =
+          indentLevel === 0
+            ? `1.1.1.${counters[0]}`
+            : `1.1.${counters[0]}.${counters[1]}`;
+        break;
+      case "multi_roman":
+        marker = `${toRoman(counters[0])}.`;
+        break;
+      case "multi_roman_alpha": {
+        const subA = String.fromCharCode(64 + Math.max(1, counters[1] || counters[0]));
+        marker = indentLevel === 0 ? `${toRoman(1)}.${String.fromCharCode(64 + counters[0])}` : `${toRoman(counters[0])}.${subA}`;
+        break;
+      }
+      case "multi_roman_num": {
+        const l1 = String.fromCharCode(64 + Math.max(1, counters[1] || 1));
+        marker = `I.${l1}.${counters[indentLevel] || counters[0]}`;
+        break;
+      }
+      case "multi_roman_sub": {
+        const l1 = String.fromCharCode(64 + Math.max(1, counters[1] || 1));
+        const l3 = String.fromCharCode(96 + Math.max(1, counters[indentLevel] || counters[0]));
+        marker = `I.${l1}.1.${l3}`;
+        break;
+      }
+    }
+
+    return { marker, text, indentLevel };
+  });
+}
+
+// ---------- Formes (Base, Encadrés, Flèches / Liens) ----------
+
+export interface ShapeCatalogEntry {
+  kind: ShapeKind;
+  label: string;
+  group: "base" | "encadres" | "fleches";
+  defaultWidth?: number;
+  defaultHeight?: number;
+}
+
+export const SHAPE_CATALOG: ShapeCatalogEntry[] = [
+  // FORMES DE BASE
+  { kind: "rect", label: "Rectangle", group: "base", defaultWidth: 200, defaultHeight: 110 },
+  { kind: "square", label: "Carré", group: "base", defaultWidth: 140, defaultHeight: 140 },
+  { kind: "circle", label: "Rond / Cercle", group: "base", defaultWidth: 140, defaultHeight: 140 },
+  { kind: "ellipse", label: "Ovale / Ellipse", group: "base", defaultWidth: 210, defaultHeight: 120 },
+  { kind: "triangle", label: "Triangle", group: "base", defaultWidth: 160, defaultHeight: 140 },
+  { kind: "diamond", label: "Losange", group: "base", defaultWidth: 160, defaultHeight: 140 },
+  { kind: "pentagon", label: "Pentagone", group: "base", defaultWidth: 150, defaultHeight: 140 },
+  { kind: "hexagon", label: "Hexagone", group: "base", defaultWidth: 160, defaultHeight: 140 },
+  { kind: "star", label: "Étoile", group: "base", defaultWidth: 150, defaultHeight: 150 },
+  { kind: "heart", label: "Cœur", group: "base", defaultWidth: 150, defaultHeight: 140 },
+  { kind: "line", label: "Ligne", group: "base", defaultWidth: 240, defaultHeight: 44 },
+  { kind: "arrow", label: "Flèche", group: "base", defaultWidth: 220, defaultHeight: 64 },
+
+  // FORMES D'ENCADRÉS
+  { kind: "rounded_rect", label: "Rectangle arrondi", group: "encadres", defaultWidth: 240, defaultHeight: 120 },
+  { kind: "cut_rect", label: "Rectangle à coins coupés", group: "encadres", defaultWidth: 240, defaultHeight: 120 },
+  { kind: "shadow_rect", label: "Rectangle avec ombre", group: "encadres", defaultWidth: 240, defaultHeight: 120 },
+  { kind: "frame_simple", label: "Cadre simple", group: "encadres", defaultWidth: 260, defaultHeight: 130 },
+  { kind: "frame_double", label: "Cadre double", group: "encadres", defaultWidth: 260, defaultHeight: 130 },
+  { kind: "speech_bubble", label: "Bulle de dialogue", group: "encadres", defaultWidth: 240, defaultHeight: 130 },
+  { kind: "thought_bubble", label: "Bulle de pensée", group: "encadres", defaultWidth: 240, defaultHeight: 140 },
+  { kind: "tag_banner", label: "Étiquette / Bandeau", group: "encadres", defaultWidth: 260, defaultHeight: 76 },
+  { kind: "ribbon", label: "Ruban / Bannière", group: "encadres", defaultWidth: 280, defaultHeight: 84 },
+
+  // FORMES FLÈCHES / LIENS
+  { kind: "arrow_right", label: "Flèche droite", group: "fleches", defaultWidth: 200, defaultHeight: 64 },
+  { kind: "arrow_left", label: "Flèche gauche", group: "fleches", defaultWidth: 200, defaultHeight: 64 },
+  { kind: "arrow_up_down", label: "Flèche haut / bas", group: "fleches", defaultWidth: 96, defaultHeight: 160 },
+  { kind: "arrow_bidirectional", label: "Flèche double sens", group: "fleches", defaultWidth: 220, defaultHeight: 64 },
+  { kind: "arrow_curved", label: "Flèche courbe", group: "fleches", defaultWidth: 200, defaultHeight: 110 },
+  { kind: "arrow_u", label: "Flèche en U", group: "fleches", defaultWidth: 160, defaultHeight: 130 },
+  { kind: "chevrons", label: "Chevrons", group: "fleches", defaultWidth: 240, defaultHeight: 72 },
+];
+
+export function createShapeWidget(
+  kind: ShapeKind,
+  overrides: Partial<PageWidget> = {}
+): PageWidget {
+  const entry = SHAPE_CATALOG.find((s) => s.kind === kind);
+  const w = entry?.defaultWidth ?? 200;
+  const h = entry?.defaultHeight ?? 120;
+  return createWidget("shape", {
+    shapeKind: kind,
+    title: entry?.group === "fleches" || kind === "line" || kind === "arrow" ? "" : entry?.label ?? "Forme",
+    frame: { x: 80, y: 180, width: w, height: h, zIndex: 3 },
+    ...overrides,
+  });
+}
+
+// ---------- Références & Révision helpers ----------
+
+export interface SpellIssue {
+  widgetId: string;
+  widgetTitle: string;
+  message: string;
+  suggestion?: string;
+}
+
+export function runFrenchTypographySpellCheck(page: TextbookPage): SpellIssue[] {
+  const issues: SpellIssue[] = [];
+  for (const w of page.widgets) {
+    const texts = [
+      w.title,
+      w.subtitle,
+      w.content,
+      ...(w.items ?? []),
+    ].filter((t): t is string => Boolean(t && t.trim()));
+
+    const joined = texts.join("\n");
+    if (!joined) continue;
+
+    if (/\s{2,}/.test(joined)) {
+      issues.push({
+        widgetId: w.id,
+        widgetTitle: w.title || WIDGET_TYPE_LABELS[w.type],
+        message: "Espaces doubles détectés.",
+        suggestion: "Supprimer les espaces multiples.",
+      });
+    }
+    if (/[a-zà-ÿ][;:?!]/i.test(joined)) {
+      issues.push({
+        widgetId: w.id,
+        widgetTitle: w.title || WIDGET_TYPE_LABELS[w.type],
+        message: "Espace typographique manquante avant « ; : ? ! » (règle française).",
+        suggestion: "Ajouter une espace fine avant la ponctuation haute.",
+      });
+    }
+    const repeatMatch = joined.match(/\b([a-zà-ÿ]{2,})\s+\1\b/i);
+    if (repeatMatch) {
+      issues.push({
+        widgetId: w.id,
+        widgetTitle: w.title || WIDGET_TYPE_LABELS[w.type],
+        message: `Mot répété : « ${repeatMatch[1]} ${repeatMatch[1]} ».`,
+        suggestion: `Conserver un seul « ${repeatMatch[1]} ».`,
+      });
+    }
+    if (/\bce ci\b|\bpar ce que\b|\bmalgrés\b|\bquelques soit\b/i.test(joined)) {
+      issues.push({
+        widgetId: w.id,
+        widgetTitle: w.title || WIDGET_TYPE_LABELS[w.type],
+        message: "Graphie incorrecte possible (« malgrés » → « malgré », « par ce que » → « parce que »).",
+      });
+    }
+  }
+  return issues;
+}
+
+export function generateIllustrationTableItems(book: Textbook): {
+  number: string;
+  title: string;
+  pageNumber: string;
+}[] {
+  const list: { number: string; title: string; pageNumber: string }[] = [];
+  let figCount = 0;
+  let tblCount = 0;
+  book.pages.forEach((page, pIdx) => {
+    for (const w of page.widgets) {
+      if (
+        w.type === "illustration" ||
+        w.type === "schema" ||
+        w.type === "chart" ||
+        w.type === "pie_chart" ||
+        w.type === "map_visual" ||
+        w.type === "fraction_visual"
+      ) {
+        figCount += 1;
+        list.push({
+          number: `Fig. ${figCount}`,
+          title: w.caption || w.title || WIDGET_TYPE_LABELS[w.type],
+          pageNumber: String(pIdx + 1),
+        });
+      } else if (
+        w.type === "table_simple" ||
+        w.type === "table_compare" ||
+        w.type === "table_fill" ||
+        w.type === "measurement_table"
+      ) {
+        tblCount += 1;
+        list.push({
+          number: `Tab. ${tblCount}`,
+          title: w.title || "Tableau",
+          pageNumber: String(pIdx + 1),
+        });
+      }
+    }
+  });
+  return list;
+}
+
+export function generateIndexEntries(book: Textbook): {
+  term: string;
+  definition: string;
+}[] {
+  const map = new Map<string, Set<number>>();
+  book.pages.forEach((page, pIdx) => {
+    for (const w of page.widgets) {
+      if (w.vocabEntries) {
+        for (const v of w.vocabEntries) {
+          if (v.term.trim()) {
+            const set = map.get(v.term.trim()) ?? new Set<number>();
+            set.add(pIdx + 1);
+            map.set(v.term.trim(), set);
+          }
+        }
+      }
+      if ((w.type === "definition" || w.type === "theorem" || w.type === "rule") && w.title.trim()) {
+        const set = map.get(w.title.trim()) ?? new Set<number>();
+        set.add(pIdx + 1);
+        map.set(w.title.trim(), set);
+      }
+    }
+  });
+  return Array.from(map.entries())
+    .sort((a, b) => a[0].localeCompare(b[0], "fr"))
+    .map(([term, pages]) => ({
+      term,
+      definition: Array.from(pages)
+        .sort((a, b) => a - b)
+        .map((n) => `p. ${n}`)
+        .join(", "),
+    }));
+}
+
+export function computeBookStats(book: Textbook, activePage?: TextbookPage | null) {
+  const totalPages = book.pages.length;
+  const totalWords = countBookWords(book);
+  const pageWords = activePage ? countPageWords(activePage) : 0;
+  let totalWidgets = 0;
+  let exercises = 0;
+  let figures = 0;
+  let totalChars = 0;
+
+  for (const p of book.pages) {
+    totalWidgets += p.widgets.length;
+    for (const w of p.widgets) {
+      if (w.type === "exercise" || w.type === "quiz_qcm" || w.type === "true_false") {
+        exercises += 1;
+      }
+      if (
+        w.type === "illustration" ||
+        w.type === "schema" ||
+        w.type === "chart" ||
+        w.type === "pie_chart" ||
+        w.type === "shape" ||
+        w.type === "graphic_element"
+      ) {
+        figures += 1;
+      }
+      totalChars +=
+        (w.title?.length ?? 0) +
+        (w.content?.length ?? 0) +
+        (w.items?.join(" ").length ?? 0);
+    }
+  }
+
+  return {
+    totalPages,
+    totalWords,
+    pageWords,
+    totalWidgets,
+    exercises,
+    figures,
+    totalChars,
+    estimatedReadingMinutes: Math.max(1, Math.round(totalWords / 180)),
+  };
+}
+
+// ---------- Moteur de mise en page, Couverture/Dos, Pagination, Maîtres & Contrôle Qualité ----------
+
+export function calculateSpineWidthMm(pageCount: number, paperGsm = 90): number {
+  const sheets = Math.max(1, Math.ceil(pageCount / 2));
+  const thicknessPerSheetMm = paperGsm <= 80 ? 0.095 : paperGsm <= 100 ? 0.115 : 0.145;
+  const coverAllowance = 0.6;
+  return Number((sheets * thicknessPerSheetMm + coverAllowance).toFixed(1));
+}
+
+export function getBookCompletionProgress(book: Textbook): number {
+  const nonEmptyPages = book.pages.filter((p) => p.widgets.length > 0).length;
+  const target = Math.max(book.pages.length, book.targetPageCount || book.pages.length, 1);
+  const ratio = Math.min(1, nonEmptyPages / Math.max(1, Math.min(target, book.pages.length)));
+  const metadataBonus =
+    (book.title ? 0.1 : 0) +
+    (book.author ? 0.05 : 0) +
+    (book.isbn ? 0.05 : 0);
+  return Math.min(100, Math.round(ratio * 80 + metadataBonus * 100));
+}
+
+export function autoReflowPage(
+  page: TextbookPage,
+  dims: { width: number; height: number; margin: number }
+): TextbookPage {
+  const framed = ensureWidgetFrames(page.widgets);
+  const sorted = [...framed].sort((a, b) => {
+    const dy = (a.frame?.y ?? 0) - (b.frame?.y ?? 0);
+    if (Math.abs(dy) > 12) return dy;
+    return (a.frame?.x ?? 0) - (b.frame?.x ?? 0);
+  });
+
+  const placed: PageWidget[] = [];
+  for (const w of sorted) {
+    const fw = Math.min(w.frame?.width ?? 320, dims.width - dims.margin * 2);
+    const fh = Math.min(w.frame?.height ?? 140, dims.height - 130);
+    const spot = findFreeSpot(
+      placed,
+      fw,
+      fh,
+      w.frame?.x ?? dims.margin,
+      Math.max(84, w.frame?.y ?? 88),
+      dims.width,
+      dims.height,
+      dims.margin
+    );
+    placed.push({
+      ...w,
+      frame: { ...spot, zIndex: w.frame?.zIndex ?? placed.length + 1 },
+    });
+  }
+
+  return { ...page, widgets: placed };
+}
+
+export function paginateLongTextToPages(
+  chapterTitle: string,
+  rawText: string,
+  book: Pick<Textbook, "title" | "subject" | "gradeLevel" | "collectionTheme" | "pageSize" | "orientation" | "margins">
+): TextbookPage[] {
+  const dims = getPageDimensions(book);
+  const paragraphs = rawText
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (paragraphs.length === 0) return [];
+
+  const maxBodyBottom = dims.height - 76;
+  const contentWidth = dims.width - dims.margin * 2;
+  const pages: TextbookPage[] = [];
+  let currentWidgets: PageWidget[] = [];
+  let cursorY = 84;
+  let partNum = 1;
+
+  const pushCurrentPage = () => {
+    const base = createPageFromTemplate(
+      "course",
+      book.title,
+      book.subject,
+      book.gradeLevel,
+      book.collectionTheme
+    );
+    pages.push({
+      ...base,
+      title: partNum === 1 ? chapterTitle : `${chapterTitle} (suite ${partNum})`,
+      chapterTitle,
+      widgets: currentWidgets,
+    });
+    partNum += 1;
+    currentWidgets = [];
+    cursorY = 84;
+  };
+
+  for (const para of paragraphs) {
+    const isHeading = para.length < 90 && !para.endsWith(".") && !para.includes("\n");
+    const linesEst = Math.max(2, Math.ceil(para.length / Math.max(45, Math.floor(contentWidth / 8.5))));
+    const blockH = isHeading ? 54 : Math.min(dims.height - 180, Math.max(96, 46 + linesEst * 20));
+
+    // Widow/orphan guard: don't leave a heading orphaned at the bottom of a page
+    const extraNeed = isHeading ? blockH + 110 : blockH;
+    if (cursorY + extraNeed > maxBodyBottom && currentWidgets.length > 0) {
+      pushCurrentPage();
+    }
+
+    const widget = createWidget(isHeading ? "section_title" : "paragraph", {
+      title: isHeading ? para : pages.length === 0 && currentWidgets.length === 0 ? chapterTitle : "",
+      badge: isHeading ? "Section" : undefined,
+      content: isHeading ? "" : para,
+      tone: "cobalt",
+      frame: clampFrame(
+        {
+          x: dims.margin,
+          y: cursorY,
+          width: contentWidth,
+          height: blockH,
+          zIndex: currentWidgets.length + 2,
+        },
+        dims.width,
+        dims.height
+      ),
+    });
+
+    currentWidgets.push(widget);
+    cursorY += blockH + 16;
+  }
+
+  if (currentWidgets.length > 0) {
+    pushCurrentPage();
+  }
+
+  return pages;
+}
+
+export function searchAndReplaceInBook(
+  book: Textbook,
+  findQuery: string,
+  replaceText: string,
+  caseSensitive = false
+): { updatedBook: Textbook; matchCount: number } {
+  const q = findQuery.trim();
+  if (!q) return { updatedBook: book, matchCount: 0 };
+
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(escaped, caseSensitive ? "g" : "gi");
+  let matchCount = 0;
+
+  const replaceStr = (str?: string): string | undefined => {
+    if (!str) return str;
+    const matches = str.match(regex);
+    if (matches) matchCount += matches.length;
+    return str.replace(regex, replaceText);
+  };
+
+  const updatedPages = book.pages.map((page) => ({
+    ...page,
+    title: replaceStr(page.title) ?? page.title,
+    widgets: page.widgets.map((w) => ({
+      ...w,
+      title: replaceStr(w.title) ?? w.title,
+      subtitle: replaceStr(w.subtitle),
+      content: replaceStr(w.content) ?? w.content,
+      caption: replaceStr(w.caption),
+      items: w.items?.map((it) => replaceStr(it) ?? it),
+      vocabEntries: w.vocabEntries?.map((v) => ({
+        term: replaceStr(v.term) ?? v.term,
+        definition: replaceStr(v.definition) ?? v.definition,
+      })),
+    })),
+  }));
+
+  return {
+    updatedBook: { ...book, pages: updatedPages },
+    matchCount,
+  };
+}
+
+export function applyMasterPageToPages(
+  book: Textbook,
+  master: import("../types/textbook").MasterPage,
+  pageIds: string[]
+): Textbook {
+  const idSet = new Set(pageIds);
+  return {
+    ...book,
+    pages: book.pages.map((p) => {
+      if (!idSet.has(p.id)) return p;
+      return {
+        ...p,
+        masterPageId: master.id,
+        runningHeaderLeft: master.runningHeaderLeft,
+        runningHeaderRight: master.runningHeaderRight,
+        footerLeft: master.footerLeft,
+        footerRight: master.footerRight,
+        pageBorder: master.pageBorder,
+        pageColor: master.pageColor,
+        watermark: master.watermark,
+        columns: master.columns,
+      };
+    }),
+  };
+}
+
+export function createVersionSnapshot(
+  book: Textbook,
+  label?: string
+): import("../types/textbook").BookVersionSnapshot {
+  const words = countBookWords(book);
+  return {
+    id: generateId("ver"),
+    label: label?.trim() || `Version ${(book.versions?.length ?? 0) + 1}`,
+    createdAt: new Date().toISOString(),
+    pageCount: book.pages.length,
+    wordCount: words,
+    pages: JSON.parse(JSON.stringify(book.pages)),
+  };
+}
+
+export type QualityIssueSeverity = "error" | "warning" | "info";
+export type QualityIssueCategory =
+  | "typography"
+  | "overlap"
+  | "out_of_bounds"
+  | "empty_page"
+  | "missing_alt"
+  | "toc_unsynced"
+  | "metadata";
+
+export interface QualityControlIssue {
+  id: string;
+  severity: QualityIssueSeverity;
+  category: QualityIssueCategory;
+  pageId?: string;
+  pageTitle?: string;
+  widgetId?: string;
+  message: string;
+  fixable: boolean;
+  fixLabel?: string;
+}
+
+export function runQualityControlAudit(book: Textbook): QualityControlIssue[] {
+  const issues: QualityControlIssue[] = [];
+  const dims = getPageDimensions(book);
+
+  if (!book.isbn || !book.isbn.trim()) {
+    issues.push({
+      id: "qc_missing_isbn",
+      severity: "info",
+      category: "metadata",
+      message: "ISBN non renseigné dans les métadonnées du manuel.",
+      fixable: true,
+      fixLabel: "Générer un ISBN provisoire",
+    });
+  }
+
+  book.pages.forEach((page, idx) => {
+    const pDims = getPageDimensions(book, page);
+    if (
+      page.widgets.length === 0 &&
+      page.templateId !== "cover" &&
+      page.templateId !== "back_cover"
+    ) {
+      issues.push({
+        id: `qc_empty_${page.id}`,
+        severity: "warning",
+        category: "empty_page",
+        pageId: page.id,
+        pageTitle: `p. ${idx + 1} · ${page.title}`,
+        message: `La page « ${page.title} » (p. ${idx + 1}) est vide.`,
+        fixable: book.pages.length > 1,
+        fixLabel: "Supprimer la page vide",
+      });
+    }
+
+    const spell = runFrenchTypographySpellCheck(page);
+    spell.forEach((s, sIdx) => {
+      issues.push({
+        id: `qc_spell_${page.id}_${s.widgetId}_${sIdx}`,
+        severity: "warning",
+        category: "typography",
+        pageId: page.id,
+        pageTitle: `p. ${idx + 1} · ${page.title}`,
+        widgetId: s.widgetId,
+        message: `${s.widgetTitle} : ${s.message}`,
+        fixable: true,
+        fixLabel: "Corriger la typo",
+      });
+    });
+
+    const framed = ensureWidgetFrames(page.widgets);
+    for (let i = 0; i < framed.length; i++) {
+      const a = framed[i];
+      if (!a.frame || a.hidden) continue;
+
+      if (
+        a.frame.x < 0 ||
+        a.frame.y < 0 ||
+        a.frame.x + a.frame.width > pDims.width ||
+        a.frame.y + a.frame.height > pDims.height
+      ) {
+        issues.push({
+          id: `qc_oob_${a.id}`,
+          severity: "error",
+          category: "out_of_bounds",
+          pageId: page.id,
+          pageTitle: `p. ${idx + 1} · ${page.title}`,
+          widgetId: a.id,
+          message: `Bloc « ${a.title || WIDGET_TYPE_LABELS[a.type]} » dépasse du cadre de page.`,
+          fixable: true,
+          fixLabel: "Recadrer",
+        });
+      }
+
+      if (a.type === "illustration" && !a.altText && !a.caption) {
+        issues.push({
+          id: `qc_alt_${a.id}`,
+          severity: "info",
+          category: "missing_alt",
+          pageId: page.id,
+          pageTitle: `p. ${idx + 1} · ${page.title}`,
+          widgetId: a.id,
+          message: `Illustration « ${a.title || "Image"} » sans texte alternatif d'accessibilité.`,
+          fixable: true,
+          fixLabel: "Ajouter alt auto",
+        });
+      }
+
+      for (let j = i + 1; j < framed.length; j++) {
+        const b = framed[j];
+        if (!b.frame || b.hidden) continue;
+        const ox = Math.max(
+          0,
+          Math.min(a.frame.x + a.frame.width, b.frame.x + b.frame.width) -
+            Math.max(a.frame.x, b.frame.x)
+        );
+        const oy = Math.max(
+          0,
+          Math.min(a.frame.y + a.frame.height, b.frame.y + b.frame.height) -
+            Math.max(a.frame.y, b.frame.y)
+        );
+        if (ox * oy > 320 && page.templateId !== "cover") {
+          issues.push({
+            id: `qc_ov_${a.id}_${b.id}`,
+            severity: "error",
+            category: "overlap",
+            pageId: page.id,
+            pageTitle: `p. ${idx + 1} · ${page.title}`,
+            widgetId: b.id,
+            message: `Chevauchement détecté entre « ${a.title || WIDGET_TYPE_LABELS[a.type]} » et « ${b.title || WIDGET_TYPE_LABELS[b.type]} » (p. ${idx + 1}).`,
+            fixable: true,
+            fixLabel: "Réorganiser la page",
+          });
+          break;
+        }
+      }
+    }
+  });
+
+  // Check TOC sync
+  const tocPage = book.pages.find((p) => p.templateId === "toc");
+  if (tocPage) {
+    const synced = syncBookToc(book);
+    const syncedToc = synced.pages.find((p) => p.id === tocPage.id);
+    const currentCount = tocPage.widgets
+      .filter((w) => w.type === "toc_group")
+      .reduce((sum, w) => sum + (w.tocItems?.length ?? 0), 0);
+    const expectedCount = (syncedToc?.widgets ?? [])
+      .filter((w) => w.type === "toc_group")
+      .reduce((sum, w) => sum + (w.tocItems?.length ?? 0), 0);
+    if (currentCount !== expectedCount) {
+      issues.push({
+        id: "qc_toc_sync",
+        severity: "warning",
+        category: "toc_unsynced",
+        pageId: tocPage.id,
+        pageTitle: tocPage.title,
+        message: "Le sommaire n'est pas à jour avec les pages actuelles.",
+        fixable: true,
+        fixLabel: "Synchroniser",
+      });
+    }
+  }
+
+  void dims;
+  return issues;
+}
+
+export function fixQualityIssue(book: Textbook, issue: QualityControlIssue): Textbook {
+  if (issue.category === "metadata" && issue.id === "qc_missing_isbn") {
+    return { ...book, isbn: "978-2-9000-0001-0" };
+  }
+  if (issue.category === "toc_unsynced") {
+    return syncBookToc(book);
+  }
+  if (issue.category === "empty_page" && issue.pageId && book.pages.length > 1) {
+    return { ...book, pages: book.pages.filter((p) => p.id !== issue.pageId) };
+  }
+  if (issue.category === "overlap" && issue.pageId) {
+    return {
+      ...book,
+      pages: book.pages.map((p) =>
+        p.id === issue.pageId ? autoReflowPage(p, getPageDimensions(book, p)) : p
+      ),
+    };
+  }
+  if (issue.category === "out_of_bounds" && issue.pageId && issue.widgetId) {
+    return {
+      ...book,
+      pages: book.pages.map((p) => {
+        if (p.id !== issue.pageId) return p;
+        const pDims = getPageDimensions(book, p);
+        return {
+          ...p,
+          widgets: p.widgets.map((w) =>
+            w.id === issue.widgetId && w.frame
+              ? { ...w, frame: clampFrame(w.frame, pDims.width, pDims.height) }
+              : w
+          ),
+        };
+      }),
+    };
+  }
+  if (issue.category === "missing_alt" && issue.pageId && issue.widgetId) {
+    return {
+      ...book,
+      pages: book.pages.map((p) =>
+        p.id === issue.pageId
+          ? {
+              ...p,
+              widgets: p.widgets.map((w) =>
+                w.id === issue.widgetId
+                  ? { ...w, altText: w.title || "Illustration pédagogique" }
+                  : w
+              ),
+            }
+          : p
+      ),
+    };
+  }
+  if (issue.category === "typography" && issue.pageId && issue.widgetId) {
+    const fixText = (t: string) =>
+      t
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/([a-zà-ÿ0-9])([;:?!])/gi, "$1\u00A0$2")
+        .replace(/\b([a-zà-ÿ]{2,})\s+\1\b/gi, "$1")
+        .replace(/\bmalgrés\b/gi, "malgré")
+        .replace(/\bpar ce que\b/gi, "parce que")
+        .replace(/\bce ci\b/gi, "ceci");
+    return {
+      ...book,
+      pages: book.pages.map((p) =>
+        p.id === issue.pageId
+          ? {
+              ...p,
+              widgets: p.widgets.map((w) =>
+                w.id === issue.widgetId
+                  ? {
+                      ...w,
+                      title: fixText(w.title),
+                      subtitle: w.subtitle ? fixText(w.subtitle) : w.subtitle,
+                      content: fixText(w.content),
+                      items: w.items?.map(fixText),
+                    }
+                  : w
+              ),
+            }
+          : p
+      ),
+    };
+  }
+  return book;
+}
+
+

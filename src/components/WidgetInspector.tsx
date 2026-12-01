@@ -8,35 +8,68 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
+  Bookmark,
   Copy,
+  EyeOff,
   Italic,
   Loader2,
+  Lock,
+  Plus,
+  Strikethrough,
   Trash2,
+  Underline,
+  Unlock,
   Upload,
   Wand2,
+  X,
 } from "lucide-react";
 import type {
   ActivityPictogram,
+  AiHistoryEntry,
+  BulletStyle,
   CollectionThemeId,
+  ColorMode,
+  NumberingStyle,
+  PageBorderStyle,
+  PageMarginPreset,
+  PageOrientation,
+  PageSize,
   PageTemplateId,
   PageWidget,
+  ProjectStatus,
+  ShapeKind,
   Textbook,
   TextbookPage,
+  WidgetFontFamily,
   WidgetFrame,
   WidgetTone,
   WidgetType,
 } from "../types/textbook";
 import type { InspectorTab } from "./EditorToolbar";
-import { ElementLibraryPanel } from "./ElementLibraryPanel";
 import {
+  ElementLibraryPanel,
+  type LibraryNavigationRequest,
+} from "./ElementLibraryPanel";
+import { ELEMENT_CATALOG } from "../data/elementCatalog";
+import {
+  SPECIAL_CATEGORIES,
+  SPECIAL_ELEMENTS,
+  SPECIAL_ELEMENT_MAP,
+} from "../data/specialElementsCatalog";
+import {
+  BULLET_STYLE_META,
   COLLECTION_THEMES,
-  PAGE_MARGIN,
-  PAGE_WIDTH,
+  NUMBERING_STYLE_META,
+  PAGE_SIZE_META,
   PRIMARY_SUBJECT_THEMES,
+  SHAPE_CATALOG,
   WIDGET_TYPE_LABELS,
+  applyMasterPageToPages,
   clampFrame,
   createPageFromTemplate,
   createWidget,
+  generateId,
+  getPageDimensions,
 } from "../utils/pageLogic";
 import { CURATED_ASSETS } from "../data/seedPageBooks";
 
@@ -46,6 +79,10 @@ type AiActionMode =
   | "simplify"
   | "illustration"
   | "verify_vocab"
+  | "summary"
+  | "reformulate"
+  | "revision_sheet"
+  | "coherence"
   | "widget"
   | "page";
 
@@ -61,10 +98,13 @@ interface WidgetInspectorProps {
   page: TextbookPage;
   selectedWidget: PageWidget | null;
   inspectorTab: InspectorTab;
+  personalLibrary?: PageWidget[];
   onChangeInspectorTab: (tab: InspectorTab) => void;
   onUpdateBook: (patch: Partial<Textbook>) => void;
   onUpdatePage: (patch: Partial<TextbookPage>) => void;
   onInsertWidgetType: (type: WidgetType) => void;
+  onInsertSpecialGraphic: (graphicId: string) => void;
+  libraryNavigationRequest?: LibraryNavigationRequest | null;
   onAddWidget: (widget: PageWidget) => void;
   onAddGeneratedChapter: (pages: TextbookPage[]) => void;
   onUpdateWidget: (widgetId: string, patch: Partial<PageWidget>) => void;
@@ -72,6 +112,9 @@ interface WidgetInspectorProps {
   onDeleteWidget: (widgetId: string) => void;
   onBringLayer: (widgetId: string, dir: "front" | "back") => void;
   onReplacePageWidgets: (title: string, widgets: PageWidget[]) => void;
+  onSaveToPersonalLibrary?: (widget: PageWidget) => void;
+  onDeleteSavedWidget?: (widgetId: string) => void;
+  onClose?: () => void;
 }
 
 const TONE_OPTIONS: { id: WidgetTone; label: string; dot: string }[] = [
@@ -89,10 +132,13 @@ export function WidgetInspector({
   page,
   selectedWidget,
   inspectorTab,
+  personalLibrary = [],
   onChangeInspectorTab,
   onUpdateBook,
   onUpdatePage,
   onInsertWidgetType,
+  onInsertSpecialGraphic,
+  libraryNavigationRequest,
   onAddWidget,
   onAddGeneratedChapter,
   onUpdateWidget,
@@ -100,6 +146,9 @@ export function WidgetInspector({
   onDeleteWidget,
   onBringLayer,
   onReplacePageWidgets,
+  onSaveToPersonalLibrary,
+  onDeleteSavedWidget,
+  onClose,
 }: WidgetInspectorProps) {
   const [formatSubTab, setFormatSubTab] = useState<"style" | "layout">("style");
   const [aiMode, setAiMode] = useState<AiActionMode>("exercise");
@@ -117,6 +166,12 @@ export function WidgetInspector({
     explanation: string;
   } | null>(null);
   const [vocabResult, setVocabResult] = useState<VocabCheckResult | null>(null);
+  const [aiTextResult, setAiTextResult] = useState<{
+    title: string;
+    text: string;
+    bullets?: string[];
+  } | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
 
   const handleImageUpload = (
     file: File | undefined,
@@ -132,14 +187,24 @@ export function WidgetInspector({
     reader.readAsDataURL(file);
   };
 
+  const pageDims = getPageDimensions(book, page);
+  const specialDef =
+    selectedWidget?.type === "graphic_element" && selectedWidget.graphicId
+      ? SPECIAL_ELEMENT_MAP[selectedWidget.graphicId]
+      : undefined;
+
   const updateFrameField = (field: keyof WidgetFrame, rawValue: string) => {
     if (!selectedWidget || !selectedWidget.frame) return;
     const parsed = Number(rawValue);
     if (Number.isNaN(parsed)) return;
-    const next = clampFrame({
-      ...selectedWidget.frame,
-      [field]: parsed,
-    });
+    const next = clampFrame(
+      {
+        ...selectedWidget.frame,
+        [field]: parsed,
+      },
+      pageDims.width,
+      pageDims.height
+    );
     onUpdateWidget(selectedWidget.id, { frame: next });
   };
 
@@ -157,6 +222,21 @@ export function WidgetInspector({
     setAiSuccess(null);
     setSimplifiedPreview(null);
     setVocabResult(null);
+    setAiTextResult(null);
+
+    const recordAiHistory = (summaryText: string) => {
+      const entry: AiHistoryEntry = {
+        id: generateId("aih"),
+        mode: aiMode,
+        prompt: effectiveText.slice(0, 120),
+        summary: summaryText,
+        createdAt: new Date().toISOString(),
+        accepted: true,
+      };
+      onUpdateBook({
+        aiHistory: [entry, ...(book.aiHistory ?? [])].slice(0, 20),
+      });
+    };
 
     try {
       const response = await fetch("/api/ai/generate", {
@@ -213,14 +293,27 @@ export function WidgetInspector({
         );
         if (generatedPages.length > 0) {
           onAddGeneratedChapter(generatedPages);
-          setAiSuccess(`Chapitre ajouté (${generatedPages.length} pages).`);
+          const msg = `Chapitre ajouté (${generatedPages.length} pages).`;
+          setAiSuccess(msg);
+          recordAiHistory(msg);
         }
       } else if (aiMode === "simplify") {
         setSimplifiedPreview(data.result);
         setAiSuccess("Version simplifiée prête ci-dessous.");
+        recordAiHistory("Simplification générée");
       } else if (aiMode === "verify_vocab") {
         setVocabResult(data.result);
         setAiSuccess("Analyse du vocabulaire terminée.");
+        recordAiHistory(data.result?.summary || "Vocabulaire analysé");
+      } else if (
+        aiMode === "summary" ||
+        aiMode === "reformulate" ||
+        aiMode === "revision_sheet" ||
+        aiMode === "coherence"
+      ) {
+        setAiTextResult(data.result);
+        setAiSuccess("Résultat généré ci-dessous.");
+        recordAiHistory(data.result?.title || "Synthèse IA");
       } else if (aiMode === "illustration") {
         const svgStr = String(data.result?.svgCode ?? "").trim();
         const encoded = svgStr.startsWith("<svg")
@@ -233,6 +326,7 @@ export function WidgetInspector({
         });
         onAddWidget(created);
         setAiSuccess(`Illustration « ${created.title} » ajoutée à la page.`);
+        recordAiHistory(`Illustration : ${created.title}`);
       } else if (aiMode === "page") {
         const resPage = data.result;
         const widgets: PageWidget[] = (resPage.widgets ?? []).map(
@@ -249,6 +343,7 @@ export function WidgetInspector({
         );
         onReplacePageWidgets(resPage.title || page.title, widgets);
         setAiSuccess("Page générée sur la feuille.");
+        recordAiHistory(`Page générée : ${resPage.title || page.title}`);
       } else {
         const w = data.result;
         const targetType =
@@ -270,8 +365,16 @@ export function WidgetInspector({
         });
         onAddWidget(created);
         setAiSuccess(`« ${created.title} » ajouté à la page.`);
+        recordAiHistory(`Bloc : ${created.title}`);
       }
-      if (aiMode !== "simplify" && aiMode !== "verify_vocab") {
+      if (
+        aiMode !== "simplify" &&
+        aiMode !== "verify_vocab" &&
+        aiMode !== "summary" &&
+        aiMode !== "reformulate" &&
+        aiMode !== "revision_sheet" &&
+        aiMode !== "coherence"
+      ) {
         setAiPrompt("");
       }
     } catch (err) {
@@ -286,11 +389,36 @@ export function WidgetInspector({
   return (
     <aside
       aria-label="Inspecteur Éléments, Format, Manuel et IA"
-      className="w-full lg:w-[292px] lg:h-full min-h-0 shrink-0 bg-[#f3f3f4] border-t lg:border-t-0 lg:border-l border-[#d4d4d8] flex flex-col"
+      data-testid="right-inspector-pane"
+      className="w-full lg:w-[300px] lg:h-full min-h-0 shrink-0 bg-[#f3f2f1] border-t lg:border-t-0 lg:border-l border-[#d4d4d8] flex flex-col"
     >
-      {/* Top 4-Tab Bar */}
-      <div className="px-2.5 py-2 border-b border-[#d4d4d8] bg-[#ededef] shrink-0">
-        <div className="grid grid-cols-4 gap-0.5 bg-[#dcdce0] p-0.5 rounded-md">
+      {/* Word-style Pane Header + 4-Tab Bar */}
+      <div className="px-3 pt-2.5 pb-2 border-b border-[#d4d4d8] bg-[#f3f2f1] shrink-0 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[13px] font-semibold text-zinc-900 truncate">
+            {inspectorTab === "format"
+              ? selectedWidget?.type === "shape" || selectedWidget?.type === "graphic_element"
+                ? "Format de la forme"
+                : "Mise en forme"
+              : inspectorTab === "elements"
+              ? "Bibliothèque d'éléments"
+              : inspectorTab === "document"
+              ? "Mise en page & Manuel"
+              : "Assistant éditorial"}
+          </h2>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer le volet"
+              title="Fermer le volet"
+              className="p-1 rounded text-zinc-500 hover:text-zinc-900 hover:bg-black/5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-4 gap-0.5 bg-[#e1dfdd] p-0.5 rounded-md">
           {(
             [
               { id: "elements", label: "Éléments" },
@@ -302,11 +430,12 @@ export function WidgetInspector({
             <button
               key={t.id}
               type="button"
+              data-testid={`inspector-tab-${t.id}`}
               onClick={() => onChangeInspectorTab(t.id)}
               className={`py-1 px-1.5 text-[11px] font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                 inspectorTab === t.id
-                  ? "bg-white text-zinc-950 shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-900"
+                  ? "bg-white text-blue-800 font-semibold shadow-xs"
+                  : "text-zinc-700 hover:text-zinc-950"
               }`}
             >
               {t.label}
@@ -317,9 +446,18 @@ export function WidgetInspector({
 
       {/* Scrollable Inspector Body */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
-        {/* TAB 0: 46 ELEMENT CATALOG */}
+        {/* TAB 0: 240 GRAPHIC ELEMENTS + 59 ELEMENT CATALOG + PERSONAL LIBRARY */}
         {inspectorTab === "elements" && (
-          <ElementLibraryPanel onInsertWidget={onInsertWidgetType} />
+          <ElementLibraryPanel
+            onInsertWidget={onInsertWidgetType}
+            onInsertSpecialGraphic={onInsertSpecialGraphic}
+            personalLibrary={personalLibrary}
+            onInsertSavedWidget={(saved) =>
+              onAddWidget({ ...JSON.parse(JSON.stringify(saved)), id: generateId("wgt") })
+            }
+            onDeleteSavedWidget={onDeleteSavedWidget}
+            navigationRequest={libraryNavigationRequest}
+          />
         )}
 
         {/* TAB 1: FORMAT */}
@@ -490,15 +628,19 @@ export function WidgetInspector({
                   selectedWidget.type !== "timeline" &&
                   selectedWidget.type !== "portraits" &&
                   selectedWidget.type !== "vocabulary" &&
+                  selectedWidget.type !== "index_block" &&
                   selectedWidget.type !== "toc_group" &&
+                  selectedWidget.type !== "illustration_table" &&
                   selectedWidget.type !== "illustration" &&
                   selectedWidget.type !== "science_experiment" &&
                   selectedWidget.type !== "dialogue" &&
                   selectedWidget.type !== "conjugation" &&
-                  selectedWidget.type !== "crossword" && (
+                  selectedWidget.type !== "crossword" &&
+                  selectedWidget.type !== "qr_code" &&
+                  selectedWidget.type !== "hyperlink" && (
                     <div>
                       <label htmlFor="w-content" className="block text-[11px] font-medium text-zinc-600 mb-1">
-                        Contenu
+                        {selectedWidget.type === "smartart_org" ? "Sommet de l'organigramme" : "Contenu"}
                       </label>
                       <textarea
                         id="w-content"
@@ -511,6 +653,423 @@ export function WidgetInspector({
                       />
                     </div>
                   )}
+
+                {selectedWidget.type === "shape" && (
+                  <div className="space-y-2 p-2 bg-white border border-[#d4d4d8] rounded">
+                    <div>
+                      <label htmlFor="w-shape-kind" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                        Type de forme
+                      </label>
+                      <select
+                        id="w-shape-kind"
+                        value={selectedWidget.shapeKind ?? "rounded_rect"}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, { shapeKind: e.target.value as ShapeKind })
+                        }
+                        className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        {SHAPE_CATALOG.map((s) => (
+                          <option key={s.kind} value={s.kind}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-2 pt-1 border-t border-zinc-200">
+                      <span className="block text-[11px] font-semibold text-zinc-800">
+                        Remplissage
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateWidget(selectedWidget.id, { shapeFill: "transparent" })
+                          }
+                          className={`py-1 px-2 rounded border text-left cursor-pointer ${
+                            selectedWidget.shapeFill === "transparent"
+                              ? "border-blue-600 bg-blue-50 text-blue-900 font-medium"
+                              : "border-[#d4d4d8] bg-white text-zinc-700"
+                          }`}
+                        >
+                          Aucun remplissage
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateWidget(selectedWidget.id, {
+                              shapeFill:
+                                selectedWidget.shapeFill && selectedWidget.shapeFill !== "transparent"
+                                  ? selectedWidget.shapeFill
+                                  : "#EFF6FF",
+                            })
+                          }
+                          className={`py-1 px-2 rounded border text-left cursor-pointer ${
+                            selectedWidget.shapeFill !== "transparent"
+                              ? "border-blue-600 bg-blue-50 text-blue-900 font-medium"
+                              : "border-[#d4d4d8] bg-white text-zinc-700"
+                          }`}
+                        >
+                          Remplissage uni
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div>
+                          <label className="block text-[10.5px] text-zinc-600 mb-0.5">Couleur fond</label>
+                          <input
+                            type="color"
+                            value={
+                              selectedWidget.shapeFill && selectedWidget.shapeFill !== "transparent"
+                                ? selectedWidget.shapeFill
+                                : "#EFF6FF"
+                            }
+                            onChange={(e) => onUpdateWidget(selectedWidget.id, { shapeFill: e.target.value })}
+                            className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10.5px] text-zinc-600 mb-0.5">Contour</label>
+                          <input
+                            type="color"
+                            value={
+                              selectedWidget.shapeStroke && selectedWidget.shapeStroke !== "transparent"
+                                ? selectedWidget.shapeStroke
+                                : "#1D4ED8"
+                            }
+                            onChange={(e) => onUpdateWidget(selectedWidget.id, { shapeStroke: e.target.value })}
+                            className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between text-[10.5px] text-zinc-600 mb-0.5">
+                          <span>Transparence</span>
+                          <span className="font-mono tabular-nums">
+                            {100 - (selectedWidget.opacity ?? 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          data-testid="format-transparency-slider"
+                          min={0}
+                          max={80}
+                          value={100 - (selectedWidget.opacity ?? 100)}
+                          onChange={(e) =>
+                            onUpdateWidget(selectedWidget.id, {
+                              opacity: Math.max(20, 100 - Number(e.target.value)),
+                            })
+                          }
+                          className="w-full cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {selectedWidget.type === "graphic_element" && (
+                  <div className="space-y-2.5 p-2.5 bg-white border border-[#d4d4d8] rounded-md">
+                    <div>
+                      <label htmlFor="w-graphic-id" className="block text-[11px] font-medium text-zinc-700 mb-1">
+                        Modèle graphique ({SPECIAL_ELEMENTS.length} éléments)
+                      </label>
+                      <select
+                        id="w-graphic-id"
+                        value={selectedWidget.graphicId ?? SPECIAL_ELEMENTS[0].id}
+                        onChange={(e) => {
+                          const nextDef = SPECIAL_ELEMENT_MAP[e.target.value];
+                          if (!nextDef) return;
+                          onUpdateWidget(selectedWidget.id, {
+                            graphicId: nextDef.id,
+                            tone: nextDef.defaultTone,
+                            shapeFill: nextDef.defaultFill ?? selectedWidget.shapeFill,
+                            shapeStroke: nextDef.defaultStroke ?? selectedWidget.shapeStroke,
+                            items:
+                              nextDef.defaultItems && (!selectedWidget.items || selectedWidget.items.length === 0)
+                                ? nextDef.defaultItems
+                                : selectedWidget.items,
+                            imageUrl:
+                              nextDef.usesImage && !selectedWidget.imageUrl
+                                ? CURATED_ASSETS[0]?.url
+                                : selectedWidget.imageUrl,
+                          });
+                        }}
+                        className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        {SPECIAL_CATEGORIES.map((cat) => (
+                          <optgroup key={cat.id} label={cat.label}>
+                            {SPECIAL_ELEMENTS.filter((el) => el.category === cat.id).map((el) => (
+                              <option key={el.id} value={el.id}>
+                                {el.num}. {el.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-2 pt-1 border-t border-zinc-200">
+                      <span className="block text-[11px] font-semibold text-zinc-800">
+                        Remplissage & Ligne
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateWidget(selectedWidget.id, { shapeFill: "transparent" })
+                          }
+                          className={`py-1 px-2 rounded border text-left cursor-pointer ${
+                            selectedWidget.shapeFill === "transparent"
+                              ? "border-blue-600 bg-blue-50 text-blue-900 font-medium"
+                              : "border-[#d4d4d8] bg-white text-zinc-700"
+                          }`}
+                        >
+                          Aucun remplissage
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateWidget(selectedWidget.id, {
+                              shapeFill:
+                                selectedWidget.shapeFill && selectedWidget.shapeFill !== "transparent"
+                                  ? selectedWidget.shapeFill
+                                  : "#DBEAFE",
+                            })
+                          }
+                          className={`py-1 px-2 rounded border text-left cursor-pointer ${
+                            selectedWidget.shapeFill !== "transparent"
+                              ? "border-blue-600 bg-blue-50 text-blue-900 font-medium"
+                              : "border-[#d4d4d8] bg-white text-zinc-700"
+                          }`}
+                        >
+                          Remplissage uni
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div>
+                          <label className="block text-[10.5px] text-zinc-600 mb-0.5">Couleur fond</label>
+                          <input
+                            type="color"
+                            value={
+                              selectedWidget.shapeFill && selectedWidget.shapeFill !== "transparent"
+                                ? selectedWidget.shapeFill
+                                : "#DBEAFE"
+                            }
+                            onChange={(e) =>
+                              onUpdateWidget(selectedWidget.id, { shapeFill: e.target.value })
+                            }
+                            className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10.5px] text-zinc-600 mb-0.5">Contour / Accent</label>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="color"
+                              value={
+                                selectedWidget.shapeStroke && selectedWidget.shapeStroke !== "transparent"
+                                  ? selectedWidget.shapeStroke
+                                  : "#1D4ED8"
+                              }
+                              onChange={(e) =>
+                                onUpdateWidget(selectedWidget.id, { shapeStroke: e.target.value })
+                              }
+                              className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
+                            />
+                            <button
+                              type="button"
+                              title="Aucun contour"
+                              onClick={() =>
+                                onUpdateWidget(selectedWidget.id, { shapeStroke: "transparent" })
+                              }
+                              className={`px-1.5 h-7 text-[10px] rounded border cursor-pointer ${
+                                selectedWidget.shapeStroke === "transparent"
+                                  ? "border-blue-600 bg-blue-50 text-blue-900 font-semibold"
+                                  : "border-[#d4d4d8] bg-white text-zinc-600"
+                              }`}
+                            >
+                              Sans
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between text-[10.5px] text-zinc-600 mb-0.5">
+                          <span>Transparence</span>
+                          <span className="font-mono tabular-nums">
+                            {100 - (selectedWidget.opacity ?? 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          data-testid="format-transparency-slider"
+                          min={0}
+                          max={80}
+                          value={100 - (selectedWidget.opacity ?? 100)}
+                          onChange={(e) =>
+                            onUpdateWidget(selectedWidget.id, {
+                              opacity: Math.max(20, 100 - Number(e.target.value)),
+                            })
+                          }
+                          className="w-full cursor-pointer"
+                        />
+                      </div>
+                    </div>
+
+                    {(specialDef?.usesItems || Array.isArray(selectedWidget.items)) && (
+                      <div>
+                        <label htmlFor="w-graphic-items" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                          Données / éléments (1 par ligne)
+                        </label>
+                        <textarea
+                          id="w-graphic-items"
+                          rows={3}
+                          value={(selectedWidget.items ?? []).join("\n")}
+                          onChange={(e) =>
+                            onUpdateWidget(selectedWidget.id, {
+                              items: e.target.value.split("\n"),
+                            })
+                          }
+                          className="w-full px-2 py-1.5 text-xs bg-white border border-[#d4d4d8] rounded leading-relaxed"
+                        />
+                      </div>
+                    )}
+
+                    {specialDef?.usesImage && (
+                      <div className="space-y-2 pt-1 border-t border-zinc-200">
+                        <div>
+                          <label htmlFor="w-gimg-preset" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                            Image du cadre
+                          </label>
+                          <select
+                            id="w-gimg-preset"
+                            value={
+                              CURATED_ASSETS.some((a) => a.url === selectedWidget.imageUrl)
+                                ? selectedWidget.imageUrl
+                                : ""
+                            }
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                onUpdateWidget(selectedWidget.id, { imageUrl: e.target.value });
+                              }
+                            }}
+                            className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                          >
+                            <option value="">Choisir une image...</option>
+                            {CURATED_ASSETS.map((a) => (
+                              <option key={a.id} value={a.url}>
+                                {a.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-700 bg-white border border-[#d4d4d8] hover:bg-zinc-50 rounded cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Importer une photo</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) =>
+                              handleImageUpload(e.target.files?.[0], (url) =>
+                                onUpdateWidget(selectedWidget.id, { imageUrl: url })
+                              )
+                            }
+                            className="hidden"
+                          />
+                        </label>
+
+                        <div>
+                          <label htmlFor="w-gcaption" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                            Légende / annotation
+                          </label>
+                          <input
+                            id="w-gcaption"
+                            type="text"
+                            value={selectedWidget.caption ?? ""}
+                            onChange={(e) =>
+                              onUpdateWidget(selectedWidget.id, { caption: e.target.value })
+                            }
+                            className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {specialDef?.usesSvg && (
+                      <div className="space-y-2 pt-1 border-t border-zinc-200">
+                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-700 bg-white border border-[#d4d4d8] hover:bg-zinc-50 rounded cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Importer un fichier SVG</span>
+                          <input
+                            type="file"
+                            accept=".svg,image/svg+xml"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const text = await file.text();
+                              onUpdateWidget(selectedWidget.id, { customSvg: text });
+                              e.target.value = "";
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                        <div>
+                          <label htmlFor="w-custom-svg" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                            Code SVG vectoriel
+                          </label>
+                          <textarea
+                            id="w-custom-svg"
+                            rows={4}
+                            value={selectedWidget.customSvg ?? ""}
+                            onChange={(e) =>
+                              onUpdateWidget(selectedWidget.id, { customSvg: e.target.value })
+                            }
+                            placeholder="<svg viewBox='0 0 120 120'>...</svg>"
+                            className="w-full px-2 py-1.5 text-[11px] font-mono bg-white border border-[#d4d4d8] rounded"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(selectedWidget.type === "qr_code" || selectedWidget.type === "hyperlink") && (
+                  <div className="space-y-2">
+                    <div>
+                      <label htmlFor="w-link-url" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                        Adresse URL cible
+                      </label>
+                      <input
+                        id="w-link-url"
+                        type="url"
+                        value={selectedWidget.linkUrl ?? selectedWidget.content}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, {
+                            linkUrl: e.target.value,
+                            content: e.target.value,
+                          })
+                        }
+                        placeholder="https://..."
+                        className="w-full px-2 py-1 text-xs font-mono bg-white border border-[#d4d4d8] rounded"
+                      />
+                    </div>
+                    {selectedWidget.type === "qr_code" && (
+                      <div>
+                        <label htmlFor="w-qr-lbl" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                          Libellé sous le titre
+                        </label>
+                        <input
+                          id="w-qr-lbl"
+                          type="text"
+                          value={selectedWidget.qrLabel ?? ""}
+                          onChange={(e) =>
+                            onUpdateWidget(selectedWidget.id, { qrLabel: e.target.value })
+                          }
+                          className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {(selectedWidget.type === "quote" ||
                   selectedWidget.type === "reading_text") && (
@@ -543,29 +1102,88 @@ export function WidgetInspector({
                   selectedWidget.type === "chrono_order" ||
                   selectedWidget.type === "schema" ||
                   selectedWidget.type === "diagram" ||
-                  selectedWidget.type === "map_visual") && (
-                  <div>
-                    <label htmlFor="w-items" className="block text-[11px] font-medium text-zinc-600 mb-1">
-                      Liste (1 ligne par point)
-                    </label>
-                    <textarea
-                      id="w-items"
-                      rows={3}
-                      value={(selectedWidget.items ?? []).join("\n")}
-                      onChange={(e) =>
-                        onUpdateWidget(selectedWidget.id, {
-                          items: e.target.value.split("\n"),
-                        })
-                      }
-                      className="w-full px-2 py-1.5 text-xs bg-white border border-[#d4d4d8] rounded leading-relaxed"
-                    />
+                  selectedWidget.type === "map_visual" ||
+                  selectedWidget.type === "smartart_org" ||
+                  selectedWidget.type === "smartart_pyramid" ||
+                  selectedWidget.type === "bibliography_block") && (
+                  <div className="space-y-2">
+                    <div>
+                      <label htmlFor="w-items" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                        {selectedWidget.type === "smartart_org"
+                          ? "Branches (Branche | Élément 1, Élément 2)"
+                          : "Liste (1 ligne par point — préfixez > pour sous-niveau)"}
+                      </label>
+                      <textarea
+                        id="w-items"
+                        rows={3}
+                        value={(selectedWidget.items ?? []).join("\n")}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, {
+                            items: e.target.value.split("\n"),
+                          })
+                        }
+                        className="w-full px-2 py-1.5 text-xs bg-white border border-[#d4d4d8] rounded leading-relaxed"
+                      />
+                    </div>
+
+                    {(selectedWidget.type === "bullet_list" || selectedWidget.type === "remember") && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <select
+                          aria-label="Style de puces"
+                          value={selectedWidget.bulletStyle ?? "disc"}
+                          onChange={(e) =>
+                            onUpdateWidget(selectedWidget.id, { bulletStyle: e.target.value as BulletStyle })
+                          }
+                          className="px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                        >
+                          {BULLET_STYLE_META.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.symbol} {b.label}
+                            </option>
+                          ))}
+                        </select>
+                        {selectedWidget.bulletStyle === "custom" && (
+                          <input
+                            type="text"
+                            maxLength={4}
+                            value={selectedWidget.customBulletIcon ?? "🔹"}
+                            onChange={(e) =>
+                              onUpdateWidget(selectedWidget.id, { customBulletIcon: e.target.value })
+                            }
+                            placeholder="Icône"
+                            className="px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                          />
+                        )}
+                      </div>
+                    )}
+
+                    {selectedWidget.type === "numbered_list" && (
+                      <select
+                        aria-label="Style de numérotation"
+                        value={selectedWidget.numberingStyle ?? "decimal"}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, {
+                            numberingStyle: e.target.value as NumberingStyle,
+                          })
+                        }
+                        className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        {NUMBERING_STYLE_META.map((n) => (
+                          <option key={n.id} value={n.id}>
+                            {n.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 )}
 
-                {selectedWidget.type === "vocabulary" && (
+                {(selectedWidget.type === "vocabulary" || selectedWidget.type === "index_block") && (
                   <div>
                     <label htmlFor="w-vocab" className="block text-[11px] font-medium text-zinc-600 mb-1">
-                      Mots (Terme : Définition)
+                      {selectedWidget.type === "index_block"
+                        ? "Entrées d'index (Terme : Pages)"
+                        : "Mots (Terme : Définition)"}
                     </label>
                     <textarea
                       id="w-vocab"
@@ -596,10 +1214,39 @@ export function WidgetInspector({
                   selectedWidget.type === "table_compare" ||
                   selectedWidget.type === "table_fill" ||
                   selectedWidget.type === "measurement_table") && (
-                  <div>
-                    <label htmlFor="w-tbl" className="block text-[11px] font-medium text-zinc-600 mb-1">
-                      Lignes du tableau (cellules séparées par |)
-                    </label>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="w-tbl" className="block text-[11px] font-medium text-zinc-600">
+                        Lignes du tableau (|)
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rows = selectedWidget.tableRows ?? [["Col 1", "Col 2"]];
+                            const cols = Math.max(1, rows[0]?.length ?? 2);
+                            onUpdateWidget(selectedWidget.id, {
+                              tableRows: [...rows, Array.from({ length: cols }, () => "")],
+                            });
+                          }}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10.5px] bg-white border border-[#d4d4d8] rounded hover:bg-zinc-50 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" /> Ligne
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rows = selectedWidget.tableRows ?? [["Col 1", "Col 2"]];
+                            onUpdateWidget(selectedWidget.id, {
+                              tableRows: rows.map((r, i) => [...r, i === 0 ? `Col ${r.length + 1}` : ""]),
+                            });
+                          }}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10.5px] bg-white border border-[#d4d4d8] rounded hover:bg-zinc-50 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" /> Col.
+                        </button>
+                      </div>
+                    </div>
                     <textarea
                       id="w-tbl"
                       rows={4}
@@ -772,7 +1419,7 @@ export function WidgetInspector({
                   </div>
                 )}
 
-                {selectedWidget.type === "chart" && (
+                {(selectedWidget.type === "chart" || selectedWidget.type === "pie_chart") && (
                   <div>
                     <label htmlFor="w-chart" className="block text-[11px] font-medium text-zinc-600 mb-1">
                       Données (Libellé | Valeur)
@@ -914,7 +1561,7 @@ export function WidgetInspector({
                   </div>
                 )}
 
-                {selectedWidget.type === "toc_group" && (
+                {(selectedWidget.type === "toc_group" || selectedWidget.type === "illustration_table") && (
                   <div>
                     <label htmlFor="w-toc-items" className="block text-[11px] font-medium text-zinc-600 mb-1">
                       Chapitres (N° | Titre | Page)
@@ -1009,7 +1656,7 @@ export function WidgetInspector({
                 {/* Typography & Color */}
                 <div className="pt-3 border-t border-[#d4d4d8] space-y-2.5">
                   <span className="block text-[11px] font-semibold text-zinc-800">
-                    Police & Couleur
+                    Police, Taille, Surlignage & Couleur
                   </span>
 
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1018,31 +1665,36 @@ export function WidgetInspector({
                       value={selectedWidget.fontFamily ?? "sans"}
                       onChange={(e) =>
                         onUpdateWidget(selectedWidget.id, {
-                          fontFamily: e.target.value as "serif" | "sans",
+                          fontFamily: e.target.value as WidgetFontFamily,
                         })
                       }
                       className="px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded text-zinc-800"
                     >
-                      <option value="sans">Sans-serif</option>
-                      <option value="serif">Serif</option>
+                      <option value="sans">Jakarta Sans</option>
+                      <option value="serif">Fraunces Serif</option>
+                      <option value="arial">Arial</option>
+                      <option value="georgia">Georgia</option>
+                      <option value="times">Times New Roman</option>
+                      <option value="mono">Monospace</option>
                     </select>
 
-                    <div className="flex items-center border border-[#d4d4d8] rounded bg-white p-0.5">
-                      {(["sm", "md", "lg"] as const).map((sz) => (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => onUpdateWidget(selectedWidget.id, { textScale: sz })}
-                          className={`flex-1 py-0.5 text-[11px] font-medium rounded cursor-pointer ${
-                            (selectedWidget.textScale ?? "md") === sz
-                              ? "bg-zinc-900 text-white"
-                              : "text-zinc-600 hover:text-zinc-900"
-                          }`}
-                        >
-                          {sz === "sm" ? "11pt" : sz === "md" ? "13pt" : "15pt"}
-                        </button>
+                    <select
+                      aria-label="Taille de police (pt)"
+                      value={selectedWidget.fontSizePt ?? ""}
+                      onChange={(e) =>
+                        onUpdateWidget(selectedWidget.id, {
+                          fontSizePt: e.target.value ? Number(e.target.value) : undefined,
+                        })
+                      }
+                      className="px-2 py-1 text-xs font-mono bg-white border border-[#d4d4d8] rounded text-zinc-800"
+                    >
+                      <option value="">Auto ({selectedWidget.textScale ?? "md"})</option>
+                      {[9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36].map((pt) => (
+                        <option key={pt} value={pt}>
+                          {pt} pt
+                        </option>
                       ))}
-                    </div>
+                    </select>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
@@ -1079,6 +1731,38 @@ export function WidgetInspector({
                       >
                         <Italic className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
+                      <button
+                        type="button"
+                        aria-label="Souligné"
+                        onClick={() =>
+                          onUpdateWidget(selectedWidget.id, {
+                            textUnderline: !selectedWidget.textUnderline,
+                          })
+                        }
+                        className={`p-1.5 rounded cursor-pointer ${
+                          selectedWidget.textUnderline
+                            ? "bg-zinc-900 text-white"
+                            : "text-zinc-700 hover:bg-zinc-100"
+                        }`}
+                      >
+                        <Underline className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Barré"
+                        onClick={() =>
+                          onUpdateWidget(selectedWidget.id, {
+                            textStrikethrough: !selectedWidget.textStrikethrough,
+                          })
+                        }
+                        className={`p-1.5 rounded cursor-pointer ${
+                          selectedWidget.textStrikethrough
+                            ? "bg-zinc-900 text-white"
+                            : "text-zinc-700 hover:bg-zinc-100"
+                        }`}
+                      >
+                        <Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
                     </div>
 
                     <div className="flex items-center border border-[#d4d4d8] rounded bg-white p-0.5">
@@ -1113,8 +1797,108 @@ export function WidgetInspector({
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Interligne</label>
+                      <select
+                        value={selectedWidget.lineHeight ?? ""}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, {
+                            lineHeight: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
+                        className="w-full px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        <option value="">Auto</option>
+                        <option value={1.0}>1.0</option>
+                        <option value={1.15}>1.15</option>
+                        <option value={1.35}>1.35</option>
+                        <option value={1.5}>1.5</option>
+                        <option value={2.0}>2.0</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Retrait (px)</label>
+                      <select
+                        value={selectedWidget.indentPx ?? 0}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, {
+                            indentPx: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="w-full px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        <option value={0}>0 px</option>
+                        <option value={12}>12 px</option>
+                        <option value={24}>24 px</option>
+                        <option value={36}>36 px</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Espacement</label>
+                      <select
+                        value={selectedWidget.letterSpacing ?? "normal"}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, {
+                            letterSpacing: e.target.value as "normal" | "wide" | "wider",
+                          })
+                        }
+                        className="w-full px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        <option value="normal">Normal</option>
+                        <option value="wide">Aéré</option>
+                        <option value="wider">Large</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Couleur texte</label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="color"
+                          value={selectedWidget.textColor || "#1e293b"}
+                          onChange={(e) => onUpdateWidget(selectedWidget.id, { textColor: e.target.value })}
+                          className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
+                        />
+                        {selectedWidget.textColor && (
+                          <button
+                            type="button"
+                            title="Réinitialiser couleur"
+                            onClick={() => onUpdateWidget(selectedWidget.id, { textColor: undefined })}
+                            className="text-[10px] px-1 text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Surlignage</label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="color"
+                          value={selectedWidget.highlightColor || "#fef08a"}
+                          onChange={(e) => onUpdateWidget(selectedWidget.id, { highlightColor: e.target.value })}
+                          className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
+                        />
+                        {selectedWidget.highlightColor && (
+                          <button
+                            type="button"
+                            title="Retirer le surlignage"
+                            onClick={() => onUpdateWidget(selectedWidget.id, { highlightColor: undefined })}
+                            className="text-[10px] px-1 text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-[11px] font-medium text-zinc-600">Couleur</span>
+                    <span className="text-[11px] font-medium text-zinc-600">Thème bloc</span>
                     <div className="flex items-center gap-1.5">
                       {TONE_OPTIONS.map((t) => (
                         <button
@@ -1219,10 +2003,14 @@ export function WidgetInspector({
                     onClick={() => {
                       const f = selectedWidget.frame!;
                       onUpdateWidget(selectedWidget.id, {
-                        frame: clampFrame({
-                          ...f,
-                          x: Math.round((PAGE_WIDTH - f.width) / 2),
-                        }),
+                        frame: clampFrame(
+                          {
+                            ...f,
+                            x: Math.round((pageDims.width - f.width) / 2),
+                          },
+                          pageDims.width,
+                          pageDims.height
+                        ),
                       });
                     }}
                     title="Centrer horizontalement"
@@ -1234,11 +2022,15 @@ export function WidgetInspector({
                     type="button"
                     onClick={() =>
                       onUpdateWidget(selectedWidget.id, {
-                        frame: clampFrame({
-                          ...selectedWidget.frame!,
-                          x: PAGE_MARGIN,
-                          width: PAGE_WIDTH - PAGE_MARGIN * 2,
-                        }),
+                        frame: clampFrame(
+                          {
+                            ...selectedWidget.frame!,
+                            x: pageDims.margin,
+                            width: pageDims.width - pageDims.margin * 2,
+                          },
+                          pageDims.width,
+                          pageDims.height
+                        ),
                       })
                     }
                     className="py-1 text-[11px] font-medium text-zinc-700 bg-white hover:bg-zinc-50 border border-[#d4d4d8] rounded cursor-pointer"
@@ -1249,11 +2041,15 @@ export function WidgetInspector({
                     type="button"
                     onClick={() =>
                       onUpdateWidget(selectedWidget.id, {
-                        frame: clampFrame({
-                          ...selectedWidget.frame!,
-                          x: PAGE_MARGIN,
-                          width: 316,
-                        }),
+                        frame: clampFrame(
+                          {
+                            ...selectedWidget.frame!,
+                            x: pageDims.margin,
+                            width: Math.round((pageDims.width - pageDims.margin * 2 - 20) / 2),
+                          },
+                          pageDims.width,
+                          pageDims.height
+                        ),
                       })
                     }
                     className="py-1 text-[11px] font-medium text-zinc-700 bg-white hover:bg-zinc-50 border border-[#d4d4d8] rounded cursor-pointer"
@@ -1262,19 +2058,203 @@ export function WidgetInspector({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const halfW = Math.round((pageDims.width - pageDims.margin * 2 - 20) / 2);
                       onUpdateWidget(selectedWidget.id, {
-                        frame: clampFrame({
-                          ...selectedWidget.frame!,
-                          x: 380,
-                          width: 316,
-                        }),
-                      })
-                    }
+                        frame: clampFrame(
+                          {
+                            ...selectedWidget.frame!,
+                            x: pageDims.margin + halfW + 20,
+                            width: halfW,
+                          },
+                          pageDims.width,
+                          pageDims.height
+                        ),
+                      });
+                    }}
                     className="py-1 text-[11px] font-medium text-zinc-700 bg-white hover:bg-zinc-50 border border-[#d4d4d8] rounded cursor-pointer"
                   >
                     Droite
                   </button>
+                </div>
+
+                {/* Graphic Properties: Rotation, Opacity, Lock/Hide, Border, Shadow, Gradient, AltText */}
+                <div className="pt-3 border-t border-[#d4d4d8] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-zinc-800">
+                      Transformation & Effets
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateWidget(selectedWidget.id, { locked: !selectedWidget.locked })
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] rounded border cursor-pointer ${
+                          selectedWidget.locked
+                            ? "bg-amber-100 border-amber-300 text-amber-900"
+                            : "bg-white border-[#d4d4d8] text-zinc-700"
+                        }`}
+                      >
+                        {selectedWidget.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                        <span>{selectedWidget.locked ? "Verrouillé" : "Verrouiller"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateWidget(selectedWidget.id, { hidden: !selectedWidget.hidden })
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] rounded border cursor-pointer ${
+                          selectedWidget.hidden
+                            ? "bg-amber-100 border-amber-300 text-amber-900"
+                            : "bg-white border-[#d4d4d8] text-zinc-700"
+                        }`}
+                      >
+                        <EyeOff className="w-3 h-3" />
+                        <span>{selectedWidget.hidden ? "Masqué" : "Masquer"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">
+                        Rotation ({selectedWidget.rotation ?? 0}°)
+                      </label>
+                      <input
+                        type="range"
+                        min={-45}
+                        max={45}
+                        value={selectedWidget.rotation ?? 0}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, { rotation: Number(e.target.value) })
+                        }
+                        className="w-full cursor-pointer"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">
+                        Opacité ({selectedWidget.opacity ?? 100}%)
+                      </label>
+                      <input
+                        type="range"
+                        min={20}
+                        max={100}
+                        value={selectedWidget.opacity ?? 100}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, { opacity: Number(e.target.value) })
+                        }
+                        className="w-full cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Bordure (px)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={8}
+                        value={selectedWidget.borderWidth ?? 0}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, { borderWidth: Number(e.target.value) || 0 })
+                        }
+                        className="w-full px-1.5 py-1 text-xs font-mono bg-white border border-[#d4d4d8] rounded"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Rayon (px)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={32}
+                        value={selectedWidget.borderRadius ?? 8}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, { borderRadius: Number(e.target.value) || 0 })
+                        }
+                        className="w-full px-1.5 py-1 text-xs font-mono bg-white border border-[#d4d4d8] rounded"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Ombre</label>
+                      <select
+                        value={selectedWidget.boxShadow ?? "none"}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, {
+                            boxShadow: e.target.value as "none" | "sm" | "md" | "lg",
+                          })
+                        }
+                        className="w-full px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        <option value="none">Aucune</option>
+                        <option value="sm">Légère</option>
+                        <option value="md">Moyenne</option>
+                        <option value="lg">Forte</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Couleur bordure</label>
+                      <input
+                        type="color"
+                        value={selectedWidget.borderColor || "#334155"}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, { borderColor: e.target.value })
+                        }
+                        className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] text-zinc-600 mb-0.5">Dégradé fond</label>
+                      <select
+                        value={selectedWidget.gradient ?? ""}
+                        onChange={(e) =>
+                          onUpdateWidget(selectedWidget.id, { gradient: e.target.value || undefined })
+                        }
+                        className="w-full px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                      >
+                        <option value="">Aucun</option>
+                        <option value="linear-gradient(135deg,#eff6ff 0%,#ffffff 100%)">Bleu doux</option>
+                        <option value="linear-gradient(135deg,#ecfdf5 0%,#ffffff 100%)">Menthe doux</option>
+                        <option value="linear-gradient(135deg,#fffbeb 0%,#ffffff 100%)">Ambre doux</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10.5px] text-zinc-600 mb-0.5">
+                      Texte alternatif (accessibilité / ePub)
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedWidget.altText ?? ""}
+                      onChange={(e) =>
+                        onUpdateWidget(selectedWidget.id, { altText: e.target.value })
+                      }
+                      placeholder="Description courte pour lecteur d'écran"
+                      className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                    />
+                  </div>
+
+                  {onSaveToPersonalLibrary && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSaveToPersonalLibrary(selectedWidget);
+                        setSavedNotice(true);
+                        setTimeout(() => setSavedNotice(false), 1800);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                    >
+                      <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {savedNotice ? "Enregistré dans ma bibliothèque" : "Enregistrer dans ma bibliothèque"}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -1291,7 +2271,7 @@ export function WidgetInspector({
               onClick={() => onChangeInspectorTab("elements")}
               className="w-full py-1.5 px-3 text-xs font-medium text-zinc-800 bg-white hover:bg-zinc-50 border border-[#d4d4d8] rounded-md cursor-pointer"
             >
-              Ouvrir la bibliothèque (48 éléments)
+              Ouvrir la bibliothèque ({ELEMENT_CATALOG.length} éléments)
             </button>
           </div>
         )}
@@ -1363,6 +2343,194 @@ export function WidgetInspector({
                     onChange={(e) => onUpdatePage({ runningHeaderRight: e.target.value })}
                     placeholder="Auto"
                     className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label htmlFor="pg-fl" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    Pied de page gauche
+                  </label>
+                  <input
+                    id="pg-fl"
+                    type="text"
+                    value={page.footerLeft}
+                    onChange={(e) => onUpdatePage({ footerLeft: e.target.value })}
+                    placeholder="Auto"
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pg-fr" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    Pied de page droite
+                  </label>
+                  <input
+                    id="pg-fr"
+                    type="text"
+                    value={page.footerRight}
+                    onChange={(e) => onUpdatePage({ footerRight: e.target.value })}
+                    placeholder="Auto"
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-1 space-y-2">
+                <span className="block text-[11px] font-semibold text-zinc-700">
+                  Mise en page (Format, Marges, Fond, Gabarit)
+                </span>
+                {(book.masterPages ?? []).length > 0 && (
+                  <select
+                    aria-label="Page maître appliquée"
+                    value={page.masterPageId ?? ""}
+                    onChange={(e) => {
+                      const mId = e.target.value;
+                      if (!mId) {
+                        onUpdatePage({ masterPageId: undefined });
+                        return;
+                      }
+                      const m = (book.masterPages ?? []).find((x) => x.id === mId);
+                      if (m) {
+                        const updated = applyMasterPageToPages(book, m, [page.id]);
+                        const targetP = updated.pages.find((p) => p.id === page.id);
+                        if (targetP) onUpdatePage(targetP);
+                      }
+                    }}
+                    className="w-full px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value="">Aucune page maître</option>
+                    {(book.masterPages ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        Maître : {m.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <select
+                    aria-label="Taille de page"
+                    value={book.pageSize ?? "A4"}
+                    onChange={(e) => onUpdateBook({ pageSize: e.target.value as PageSize })}
+                    className="px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    {(Object.keys(PAGE_SIZE_META) as PageSize[]).map((sz) => (
+                      <option key={sz} value={sz}>
+                        {PAGE_SIZE_META[sz].label.split(" ")[0]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Orientation"
+                    value={book.orientation ?? "portrait"}
+                    onChange={(e) => onUpdateBook({ orientation: e.target.value as PageOrientation })}
+                    className="px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value="portrait">Portrait</option>
+                    <option value="landscape">Paysage</option>
+                  </select>
+                  <select
+                    aria-label="Marges"
+                    value={book.margins ?? "normal"}
+                    onChange={(e) => onUpdateBook({ margins: e.target.value as PageMarginPreset })}
+                    className="px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value="narrow">Étroites</option>
+                    <option value="normal">Normales</option>
+                    <option value="wide">Larges</option>
+                  </select>
+                </div>
+                {book.pageSize === "custom" && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="number"
+                      min={100}
+                      max={420}
+                      value={book.customWidthMm ?? 210}
+                      onChange={(e) => onUpdateBook({ customWidthMm: Number(e.target.value) || 210 })}
+                      aria-label="Largeur mm"
+                      className="px-2 py-1 text-xs font-mono bg-white border border-[#d4d4d8] rounded"
+                    />
+                    <input
+                      type="number"
+                      min={100}
+                      max={420}
+                      value={book.customHeightMm ?? 297}
+                      onChange={(e) => onUpdateBook({ customHeightMm: Number(e.target.value) || 297 })}
+                      aria-label="Hauteur mm"
+                      className="px-2 py-1 text-xs font-mono bg-white border border-[#d4d4d8] rounded"
+                    />
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    aria-label="Format spécifique de cette page"
+                    value={page.sizeOverride ?? ""}
+                    onChange={(e) =>
+                      onUpdatePage({
+                        sizeOverride: (e.target.value || undefined) as PageSize | undefined,
+                      })
+                    }
+                    className="px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value="">Format du livre</option>
+                    {(Object.keys(PAGE_SIZE_META) as PageSize[])
+                      .filter((s) => s !== "custom")
+                      .map((sz) => (
+                        <option key={sz} value={sz}>
+                          Page : {sz}
+                        </option>
+                      ))}
+                  </select>
+                  <select
+                    aria-label="Fond perdu mm"
+                    value={book.bleedMm ?? 3}
+                    onChange={(e) => onUpdateBook({ bleedMm: Number(e.target.value) })}
+                    className="px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value={0}>Fond perdu 0 mm</option>
+                    <option value={3}>Fond perdu 3 mm</option>
+                    <option value={5}>Fond perdu 5 mm</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    aria-label="Colonnes"
+                    value={page.columns ?? book.columns ?? 1}
+                    onChange={(e) => onUpdatePage({ columns: Number(e.target.value) as 1 | 2 | 3 })}
+                    className="px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value={1}>1 colonne</option>
+                    <option value={2}>2 colonnes</option>
+                    <option value={3}>3 colonnes</option>
+                  </select>
+                  <select
+                    aria-label="Bordure de page"
+                    value={page.pageBorder ?? book.pageBorder ?? "none"}
+                    onChange={(e) => onUpdatePage({ pageBorder: e.target.value as PageBorderStyle })}
+                    className="px-1.5 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value="none">Sans bordure</option>
+                    <option value="simple">Bordure simple</option>
+                    <option value="double">Bordure double</option>
+                    <option value="thick">Bordure épaisse</option>
+                    <option value="dashed">Pointillés</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 items-center">
+                  <input
+                    type="text"
+                    value={page.watermark ?? book.watermark ?? ""}
+                    onChange={(e) => onUpdatePage({ watermark: e.target.value })}
+                    placeholder="Filigrane (ex. SPÉCIMEN)"
+                    className="col-span-2 px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  />
+                  <input
+                    type="color"
+                    aria-label="Couleur de page"
+                    value={page.pageColor || book.pageColor || "#ffffff"}
+                    onChange={(e) => onUpdatePage({ pageColor: e.target.value })}
+                    className="w-full h-7 rounded border border-[#d4d4d8] cursor-pointer"
                   />
                 </div>
               </div>
@@ -1481,7 +2649,7 @@ export function WidgetInspector({
                 </div>
                 <div>
                   <label htmlFor="bk-school" className="block text-[11px] font-medium text-zinc-600 mb-1">
-                    Établissement
+                    Établissement / Éditeur
                   </label>
                   <input
                     id="bk-school"
@@ -1490,6 +2658,67 @@ export function WidgetInspector({
                     onChange={(e) => onUpdateBook({ schoolName: e.target.value })}
                     className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label htmlFor="bk-isbn" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    ISBN
+                  </label>
+                  <input
+                    id="bk-isbn"
+                    type="text"
+                    value={book.isbn ?? ""}
+                    onChange={(e) => onUpdateBook({ isbn: e.target.value })}
+                    placeholder="978-2-..."
+                    className="w-full px-2 py-1 text-xs font-mono bg-white border border-[#d4d4d8] rounded"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="bk-status" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    Statut
+                  </label>
+                  <select
+                    id="bk-status"
+                    value={book.status ?? "brouillon"}
+                    onChange={(e) => onUpdateBook({ status: e.target.value as ProjectStatus })}
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value="brouillon">Brouillon</option>
+                    <option value="en_cours">En cours</option>
+                    <option value="termine">Terminé</option>
+                    <option value="publie">Publié</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label htmlFor="bk-folder" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    Dossier
+                  </label>
+                  <input
+                    id="bk-folder"
+                    type="text"
+                    value={book.folder ?? ""}
+                    onChange={(e) => onUpdateBook({ folder: e.target.value })}
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="bk-cmyk" className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    Profil couleur
+                  </label>
+                  <select
+                    id="bk-cmyk"
+                    value={book.colorMode ?? "rgb"}
+                    onChange={(e) => onUpdateBook({ colorMode: e.target.value as ColorMode })}
+                    className="w-full px-2 py-1 text-xs bg-white border border-[#d4d4d8] rounded"
+                  >
+                    <option value="rgb">RVB</option>
+                    <option value="cmyk">CMJN (Impression)</option>
+                  </select>
                 </div>
               </div>
 
@@ -1523,13 +2752,13 @@ export function WidgetInspector({
           </div>
         )}
 
-        {/* TAB 3: AI ASSISTANT (5 capabilities + page/widget) */}
+        {/* TAB 3: AI ASSISTANT */}
         {inspectorTab === "ai" && (
           <div className="space-y-3">
             <div>
               <h3 className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
                 <Wand2 className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
-                <span>Assistant IA Pédagogique</span>
+                <span>Assistant IA Éditorial</span>
               </h3>
               <p className="mt-1 text-[11px] text-zinc-500 leading-relaxed">
                 {[book.subject, book.gradeLevel].filter(Boolean).join(" · ") || "Manuel scolaire"}
@@ -1553,6 +2782,10 @@ export function WidgetInspector({
                 <option value="chapter">Générer un chapitre complet (4 pages)</option>
                 <option value="exercise">Générer un exercice / QCM ciblé</option>
                 <option value="simplify">Simplifier le texte pour le niveau</option>
+                <option value="reformulate">Reformuler avec clarté</option>
+                <option value="summary">Générer un résumé structuré</option>
+                <option value="revision_sheet">Créer une fiche de révision</option>
+                <option value="coherence">Analyser la cohérence du texte</option>
                 <option value="illustration">Créer une illustration pédagogique</option>
                 <option value="verify_vocab">Vérifier le niveau de vocabulaire</option>
                 <option value="page">Remplir toute la page actuelle</option>
@@ -1733,6 +2966,78 @@ export function WidgetInspector({
                     Appliquer la version adaptée
                   </button>
                 )}
+              </div>
+            )}
+
+            {aiTextResult && (
+              <div className="p-2.5 bg-white border border-[#d4d4d8] rounded-md space-y-2 text-xs">
+                <p className="font-semibold text-zinc-900">{aiTextResult.title}</p>
+                <p className="text-zinc-700 leading-relaxed whitespace-pre-line">{aiTextResult.text}</p>
+                {Array.isArray(aiTextResult.bullets) && aiTextResult.bullets.length > 0 && (
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-zinc-700">
+                    {aiTextResult.bullets.map((b, i) => (
+                      <li key={i}>{b}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onAddWidget(
+                        createWidget(aiMode === "revision_sheet" ? "remember" : "paragraph", {
+                          title: aiTextResult.title,
+                          content: aiTextResult.text,
+                          items: aiTextResult.bullets,
+                        })
+                      );
+                      setAiTextResult(null);
+                    }}
+                    className="flex-1 py-1 px-2 text-[11px] font-medium text-white bg-blue-700 hover:bg-blue-800 rounded cursor-pointer"
+                  >
+                    Insérer sur la page
+                  </button>
+                  {selectedWidget && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateWidget(selectedWidget.id, { content: aiTextResult.text });
+                        setAiTextResult(null);
+                      }}
+                      className="py-1 px-2 text-[11px] font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded cursor-pointer"
+                    >
+                      Remplacer bloc
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {(book.aiHistory ?? []).length > 0 && (
+              <div className="pt-2 border-t border-[#d4d4d8] space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-700">
+                    Historique IA ({book.aiHistory!.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateBook({ aiHistory: [] })}
+                    className="text-[10.5px] text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                  >
+                    Effacer
+                  </button>
+                </div>
+                <ul className="space-y-1 max-h-32 overflow-y-auto">
+                  {book.aiHistory!.slice(0, 6).map((h) => (
+                    <li
+                      key={h.id}
+                      className="px-2 py-1 bg-white border border-[#d4d4d8] rounded text-[10.5px] text-zinc-700"
+                    >
+                      <span className="font-semibold text-zinc-900">{h.summary}</span>
+                      <span className="block text-[10px] text-zinc-400 truncate">{h.prompt}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

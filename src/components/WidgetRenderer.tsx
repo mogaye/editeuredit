@@ -1,21 +1,30 @@
+import type { CSSProperties } from "react";
 import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
   Compass,
+  ExternalLink,
   FlaskConical,
   Lightbulb,
   PenLine,
   Sparkles,
   Target,
 } from "lucide-react";
+import QRCode from "qrcode";
 import type {
   ActivityPictogram,
   CollectionThemeId,
   PageWidget,
+  ShapeKind,
   WidgetTone,
 } from "../types/textbook";
-import { COLLECTION_THEMES } from "../utils/pageLogic";
+import {
+  COLLECTION_THEMES,
+  formatBulletMarker,
+  formatNumberedLines,
+} from "../utils/pageLogic";
+import { SpecialGraphicRenderer } from "./SpecialGraphicRenderer";
 
 export const TONE_CLASSES: Record<
   WidgetTone,
@@ -114,15 +123,25 @@ export function getScaleTextClass(
 
 export function getTypographyClasses(widget: PageWidget, defaultSerif = false): string {
   const family =
-    widget.fontFamily === "serif"
+    widget.fontFamily === "serif" || widget.fontFamily === "georgia" || widget.fontFamily === "times"
       ? "font-serif"
-      : widget.fontFamily === "sans"
+      : widget.fontFamily === "mono"
+      ? "font-mono"
+      : widget.fontFamily === "sans" || widget.fontFamily === "arial"
       ? "font-sans"
       : defaultSerif
       ? "font-serif"
       : "";
   const weight = widget.fontWeight === "bold" ? "font-bold" : "";
   const italic = widget.fontStyle === "italic" ? "italic" : "";
+  const underline =
+    widget.textUnderline && widget.textStrikethrough
+      ? ""
+      : widget.textUnderline
+      ? "underline underline-offset-2"
+      : widget.textStrikethrough
+      ? "line-through"
+      : "";
   const align =
     widget.textAlign === "center"
       ? "text-center"
@@ -131,7 +150,327 @@ export function getTypographyClasses(widget: PageWidget, defaultSerif = false): 
       : widget.textAlign === "justify"
       ? "text-justify"
       : "text-left";
-  return [family, weight, italic, align].filter(Boolean).join(" ");
+  return [family, weight, italic, underline, align].filter(Boolean).join(" ");
+}
+
+export function getTypographyStyle(widget: PageWidget): CSSProperties {
+  const style: CSSProperties = {};
+  if (widget.fontFamily === "georgia") {
+    style.fontFamily = 'Georgia, "Times New Roman", serif';
+  } else if (widget.fontFamily === "times") {
+    style.fontFamily = '"Times New Roman", Times, serif';
+  } else if (widget.fontFamily === "arial") {
+    style.fontFamily = "Arial, Helvetica, sans-serif";
+  } else if (widget.fontFamily === "mono") {
+    style.fontFamily = '"IBM Plex Mono", ui-monospace, monospace';
+  }
+  if (widget.fontSizePt && Number.isFinite(widget.fontSizePt)) {
+    style.fontSize = `${widget.fontSizePt}pt`;
+  }
+  if (widget.textColor) {
+    style.color = widget.textColor;
+  }
+  if (widget.lineHeight && Number.isFinite(widget.lineHeight)) {
+    style.lineHeight = widget.lineHeight;
+  }
+  if (widget.letterSpacing === "wide") {
+    style.letterSpacing = "0.035em";
+  } else if (widget.letterSpacing === "wider") {
+    style.letterSpacing = "0.075em";
+  }
+  if (widget.textUnderline && widget.textStrikethrough) {
+    style.textDecorationLine = "underline line-through";
+  }
+  if (widget.indentPx && Number.isFinite(widget.indentPx)) {
+    style.paddingLeft = `${widget.indentPx}px`;
+  }
+  return style;
+}
+
+function getSafeExternalUrl(url?: string): string {
+  const trimmed = (url ?? "").trim();
+  if (!trimmed) return "https://education.gouv.fr";
+  if (/^(https?:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(trimmed)) return `https://${trimmed}`;
+  return "https://education.gouv.fr";
+}
+
+function ShapeSvg({
+  kind,
+  fill,
+  stroke,
+}: {
+  kind: ShapeKind;
+  fill: string;
+  stroke: string;
+}) {
+  switch (kind) {
+    case "circle":
+      return (
+        <svg viewBox="0 0 120 120" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <circle cx="60" cy="60" r="54" fill={fill} stroke={stroke} strokeWidth="2.5" />
+        </svg>
+      );
+    case "ellipse":
+      return (
+        <svg viewBox="0 0 200 120" className="w-full h-full" preserveAspectRatio="none">
+          <ellipse cx="100" cy="60" rx="94" ry="54" fill={fill} stroke={stroke} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "square":
+      return (
+        <svg viewBox="0 0 120 120" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <rect x="6" y="6" width="108" height="108" fill={fill} stroke={stroke} strokeWidth="2.5" />
+        </svg>
+      );
+    case "triangle":
+      return (
+        <svg viewBox="0 0 140 120" className="w-full h-full" preserveAspectRatio="none">
+          <polygon points="70,6 134,114 6,114" fill={fill} stroke={stroke} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "diamond":
+      return (
+        <svg viewBox="0 0 140 120" className="w-full h-full" preserveAspectRatio="none">
+          <polygon points="70,6 134,60 70,114 6,60" fill={fill} stroke={stroke} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "pentagon":
+      return (
+        <svg viewBox="0 0 120 120" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <polygon points="60,6 114,45 93,110 27,110 6,45" fill={fill} stroke={stroke} strokeWidth="2.5" />
+        </svg>
+      );
+    case "hexagon":
+      return (
+        <svg viewBox="0 0 140 120" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <polygon points="36,8 104,8 134,60 104,112 36,112 6,60" fill={fill} stroke={stroke} strokeWidth="2.5" />
+        </svg>
+      );
+    case "star":
+      return (
+        <svg viewBox="0 0 120 120" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <polygon
+            points="60,6 74,42 114,44 82,68 93,108 60,86 27,108 38,68 6,44 46,42"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case "heart":
+      return (
+        <svg viewBox="0 0 120 110" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <path
+            d="M60,98 C60,98 10,68 10,36 C10,19 24,8 39,8 C49,8 56,14 60,21 C64,14 71,8 81,8 C96,8 110,19 110,36 C110,68 60,98 60,98 Z"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.5"
+          />
+        </svg>
+      );
+    case "line":
+      return (
+        <svg viewBox="0 0 220 40" className="w-full h-full" preserveAspectRatio="none">
+          <line x1="6" y1="20" x2="214" y2="20" stroke={stroke} strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "arrow":
+    case "arrow_right":
+      return (
+        <svg viewBox="0 0 200 60" className="w-full h-full" preserveAspectRatio="none">
+          <polygon
+            points="6,20 144,20 144,8 194,30 144,52 144,40 6,40"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      );
+    case "arrow_left":
+      return (
+        <svg viewBox="0 0 200 60" className="w-full h-full" preserveAspectRatio="none">
+          <polygon
+            points="194,20 56,20 56,8 6,30 56,52 56,40 194,40"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      );
+    case "arrow_up_down":
+      return (
+        <svg viewBox="0 0 80 150" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <polygon
+            points="40,6 68,36 50,36 50,114 68,114 40,144 12,114 30,114 30,36 12,36"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.2"
+          />
+        </svg>
+      );
+    case "arrow_bidirectional":
+      return (
+        <svg viewBox="0 0 220 60" className="w-full h-full" preserveAspectRatio="none">
+          <polygon
+            points="6,30 44,8 44,20 176,20 176,8 214,30 176,52 176,40 44,40 44,52"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      );
+    case "arrow_curved":
+      return (
+        <svg viewBox="0 0 200 100" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <path
+            d="M 18 78 Q 95 8 175 45"
+            fill="none"
+            stroke={stroke}
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <polygon points="188,52 162,33 169,56" fill={stroke} />
+        </svg>
+      );
+    case "arrow_u":
+      return (
+        <svg viewBox="0 0 150 120" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <path
+            d="M 35 22 L 35 76 A 40 32 0 0 0 115 76 L 115 34"
+            fill="none"
+            stroke={stroke}
+            strokeWidth="5"
+            strokeLinecap="round"
+          />
+          <polygon points="115,16 101,38 129,38" fill={stroke} />
+        </svg>
+      );
+    case "chevrons":
+      return (
+        <svg viewBox="0 0 240 70" className="w-full h-full" preserveAspectRatio="none">
+          <polygon points="8,8 68,8 90,35 68,62 8,62 28,35" fill={fill} stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <polygon points="80,8 140,8 162,35 140,62 80,62 100,35" fill={fill} stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <polygon points="152,8 212,8 234,35 212,62 152,62 172,35" fill={fill} stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "cut_rect":
+      return (
+        <svg viewBox="0 0 200 110" className="w-full h-full" preserveAspectRatio="none">
+          <polygon points="22,4 178,4 196,22 196,88 178,106 22,106 4,88 4,22" fill={fill} stroke={stroke} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "shadow_rect":
+      return (
+        <svg viewBox="0 0 200 110" className="w-full h-full" preserveAspectRatio="none">
+          <rect x="10" y="10" width="184" height="94" rx="6" fill="#94a3b8" opacity="0.45" />
+          <rect x="4" y="4" width="184" height="94" rx="6" fill={fill} stroke={stroke} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "frame_simple":
+      return (
+        <svg viewBox="0 0 200 110" className="w-full h-full" preserveAspectRatio="none">
+          <rect x="4" y="4" width="192" height="102" fill={fill} stroke={stroke} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "frame_double":
+      return (
+        <svg viewBox="0 0 200 110" className="w-full h-full" preserveAspectRatio="none">
+          <rect x="4" y="4" width="192" height="102" fill={fill} stroke={stroke} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+          <rect x="10" y="10" width="180" height="90" fill="none" stroke={stroke} strokeWidth="1.3" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "speech_bubble":
+      return (
+        <svg viewBox="0 0 220 120" className="w-full h-full" preserveAspectRatio="none">
+          <path
+            d="M 18,8 H 202 A 12,12 0 0 1 214,20 V 78 A 12,12 0 0 1 202,90 H 74 L 42,114 L 50,90 H 18 A 12,12 0 0 1 6,78 V 20 A 12,12 0 0 1 18,8 Z"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      );
+    case "thought_bubble":
+      return (
+        <svg viewBox="0 0 220 130" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+          <path
+            d="M 54,84 C 30,84 18,70 18,54 C 18,40 28,29 42,27 C 47,14 62,6 79,6 C 95,6 108,13 114,24 C 122,18 134,15 147,17 C 166,20 180,34 180,50 C 194,54 202,66 198,78 C 194,90 180,96 165,93 C 156,100 142,102 129,98 C 118,104 102,104 91,96 C 79,100 64,96 54,84 Z"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth="2.2"
+          />
+          <circle cx="54" cy="108" r="7" fill={fill} stroke={stroke} strokeWidth="2" />
+          <circle cx="38" cy="120" r="4.5" fill={fill} stroke={stroke} strokeWidth="2" />
+        </svg>
+      );
+    case "tag_banner":
+      return (
+        <svg viewBox="0 0 240 72" className="w-full h-full" preserveAspectRatio="none">
+          <polygon points="8,8 214,8 232,36 214,64 8,64" fill={fill} stroke={stroke} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+          <circle cx="24" cy="36" r="5" fill="#ffffff" stroke={stroke} strokeWidth="1.8" />
+        </svg>
+      );
+    case "ribbon":
+      return (
+        <svg viewBox="0 0 260 76" className="w-full h-full" preserveAspectRatio="none">
+          <polygon points="6,18 38,18 38,60 6,60 18,39" fill={stroke} opacity="0.28" stroke={stroke} strokeWidth="1.6" />
+          <polygon points="254,18 222,18 222,60 254,60 242,39" fill={stroke} opacity="0.28" stroke={stroke} strokeWidth="1.6" />
+          <rect x="30" y="8" width="200" height="48" rx="4" fill={fill} stroke={stroke} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "rounded_rect":
+      return (
+        <svg viewBox="0 0 200 110" className="w-full h-full" preserveAspectRatio="none">
+          <rect x="4" y="4" width="192" height="102" rx="16" fill={fill} stroke={stroke} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+    case "rect":
+    default:
+      return (
+        <svg viewBox="0 0 200 110" className="w-full h-full" preserveAspectRatio="none">
+          <rect x="4" y="4" width="192" height="102" fill={fill} stroke={stroke} strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      );
+  }
+}
+
+function QrSvg({ value }: { value: string }) {
+  const safeVal = (value || "https://education.gouv.fr").trim();
+  try {
+    const qr = QRCode.create(safeVal, { errorCorrectionLevel: "M" });
+    const size = qr.modules.size;
+    const cells: string[] = [];
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        if (qr.modules.get(r, c)) {
+          cells.push(`M${c},${r}h1v1h-1z`);
+        }
+      }
+    }
+    return (
+      <svg
+        viewBox={`-1 -1 ${size + 2} ${size + 2}`}
+        className="w-20 h-20 shrink-0 bg-white rounded border border-slate-200"
+        shapeRendering="crispEdges"
+        aria-label={`QR code vers ${safeVal}`}
+      >
+        <rect x="-1" y="-1" width={size + 2} height={size + 2} fill="#ffffff" />
+        <path d={cells.join("")} fill="#0f172a" />
+      </svg>
+    );
+  } catch {
+    return (
+      <div className="w-20 h-20 rounded border border-slate-300 bg-slate-100 flex items-center justify-center text-[10px] text-slate-500">
+        QR invalide
+      </div>
+    );
+  }
 }
 
 function PictogramBadge({ pictogram }: { pictogram?: ActivityPictogram }) {
@@ -262,6 +601,7 @@ export function WidgetRenderer({
   const theme = getThemeColors(themeId);
   const bodySize = getScaleTextClass(widget.textScale, kidFriendlyFont);
   const bodyTypo = getTypographyClasses(widget);
+  const typoStyle = getTypographyStyle(widget);
 
   if (widget.type === "answer" && !showAnswers) {
     if (!interactive) return null;
@@ -408,19 +748,52 @@ export function WidgetRenderer({
             </div>
           )}
           <p
+            style={typoStyle}
             className={`${bodySize} ${bodyTypo} whitespace-pre-line overflow-hidden ${
               isOnDarkCover ? "text-white/90" : "text-slate-700"
             }`}
           >
-            {widget.content}
+            <span
+              style={
+                widget.highlightColor
+                  ? { backgroundColor: widget.highlightColor, padding: "0 2px", borderRadius: "2px" }
+                  : undefined
+              }
+            >
+              {widget.content}
+            </span>
           </p>
         </div>
       );
     }
 
-    case "bullet_list":
-    case "numbered_list": {
-      const isNum = widget.type === "numbered_list";
+    case "textbox":
+      return (
+        <div className="h-full rounded-md border border-dashed border-slate-300 bg-white p-2.5 overflow-hidden flex flex-col">
+          {widget.title && (
+            <h3 className={`text-xs font-semibold mb-1 ${tone.headingText}`} style={typoStyle}>
+              {widget.title}
+            </h3>
+          )}
+          <p
+            style={typoStyle}
+            className={`${bodySize} ${bodyTypo} text-slate-800 whitespace-pre-line overflow-hidden`}
+          >
+            <span
+              style={
+                widget.highlightColor
+                  ? { backgroundColor: widget.highlightColor, padding: "0 2px", borderRadius: "2px" }
+                  : undefined
+              }
+            >
+              {widget.content}
+            </span>
+          </p>
+        </div>
+      );
+
+    case "bullet_list": {
+      const bulletChar = formatBulletMarker(widget.bulletStyle, widget.customBulletIcon);
       return (
         <div className={`h-full border rounded-lg p-3 overflow-hidden bg-white ${tone.border}`}>
           <div className="flex items-center gap-2 mb-2">
@@ -433,13 +806,53 @@ export function WidgetRenderer({
               {widget.title}
             </h3>
           </div>
-          <ul className={`space-y-1 ${bodySize} ${bodyTypo} text-slate-800`}>
+          <ul style={typoStyle} className={`space-y-1 ${bodySize} ${bodyTypo} text-slate-800`}>
             {(widget.items ?? []).map((item, idx) => (
               <li key={idx} className="flex items-start gap-2 leading-snug">
                 <span className={`font-semibold shrink-0 ${tone.headingText}`}>
-                  {isNum ? `${idx + 1}.` : "•"}
+                  {bulletChar}
                 </span>
-                <span>{item}</span>
+                <span
+                  style={
+                    widget.highlightColor
+                      ? { backgroundColor: widget.highlightColor, padding: "0 2px", borderRadius: "2px" }
+                      : undefined
+                  }
+                >
+                  {item}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    }
+
+    case "numbered_list": {
+      const formatted = formatNumberedLines(widget.items ?? [], widget.numberingStyle ?? "decimal");
+      return (
+        <div className={`h-full border rounded-lg p-3 overflow-hidden bg-white ${tone.border}`}>
+          <div className="flex items-center gap-2 mb-2">
+            {widget.badge && (
+              <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${tone.badgeBg}`}>
+                {widget.badge}
+              </span>
+            )}
+            <h3 className={`text-xs font-semibold truncate ${tone.headingText}`}>
+              {widget.title}
+            </h3>
+          </div>
+          <ul style={typoStyle} className={`space-y-1 ${bodySize} ${bodyTypo} text-slate-800`}>
+            {formatted.map((item, idx) => (
+              <li
+                key={idx}
+                style={{ paddingLeft: `${item.indentLevel * 16}px` }}
+                className="flex items-start gap-2 leading-snug"
+              >
+                <span className={`font-semibold shrink-0 ${tone.headingText}`}>
+                  {item.marker}
+                </span>
+                <span>{item.text}</span>
               </li>
             ))}
           </ul>
@@ -519,14 +932,23 @@ export function WidgetRenderer({
             </div>
             <PictogramBadge pictogram={widget.pictogram} />
           </div>
-          <p className={`${bodySize} ${bodyTypo} text-slate-800 whitespace-pre-line overflow-hidden`}>
-            {widget.content}
+          <p style={typoStyle} className={`${bodySize} ${bodyTypo} text-slate-800 whitespace-pre-line overflow-hidden`}>
+            <span
+              style={
+                widget.highlightColor
+                  ? { backgroundColor: widget.highlightColor, padding: "0 2px", borderRadius: "2px" }
+                  : undefined
+              }
+            >
+              {widget.content}
+            </span>
           </p>
         </div>
       );
     }
 
-    case "remember":
+    case "remember": {
+      const rememberBullet = formatBulletMarker(widget.bulletStyle, widget.customBulletIcon);
       if (isOnDarkCover) {
         return (
           <div className="h-full border-t border-white/25 pt-3 text-white overflow-hidden">
@@ -535,7 +957,7 @@ export function WidgetRenderer({
                 {widget.title}
               </p>
             )}
-            <ul className={`space-y-1.5 ${getTypographyClasses(widget, true)} text-base opacity-95`}>
+            <ul style={typoStyle} className={`space-y-1.5 ${getTypographyClasses(widget, true)} text-base opacity-95`}>
               {(widget.items ?? []).map((item, idx) => (
                 <li key={idx}>{item}</li>
               ))}
@@ -551,11 +973,11 @@ export function WidgetRenderer({
               <span className="text-[10px] opacity-85 shrink-0">{widget.badge}</span>
             )}
           </div>
-          <ul className={`p-3 space-y-1.5 ${bodySize} ${bodyTypo} text-slate-800 overflow-hidden`}>
+          <ul style={typoStyle} className={`p-3 space-y-1.5 ${bodySize} ${bodyTypo} text-slate-800 overflow-hidden`}>
             {(widget.items ?? []).map((item, idx) => (
               <li key={idx} className="flex items-start gap-2 leading-snug">
                 <span className={`font-bold mt-0.5 ${tone.headingText}`} aria-hidden="true">
-                  •
+                  {rememberBullet}
                 </span>
                 <span>{item}</span>
               </li>
@@ -563,6 +985,7 @@ export function WidgetRenderer({
           </ul>
         </div>
       );
+    }
 
     case "example":
     case "activity":
@@ -611,12 +1034,20 @@ export function WidgetRenderer({
           </div>
           <div className="p-3 space-y-1.5 overflow-hidden">
             {widget.content && (
-              <p className={`${bodySize} ${bodyTypo} text-slate-700 whitespace-pre-line`}>
-                {widget.content}
+              <p style={typoStyle} className={`${bodySize} ${bodyTypo} text-slate-700 whitespace-pre-line`}>
+                <span
+                  style={
+                    widget.highlightColor
+                      ? { backgroundColor: widget.highlightColor, padding: "0 2px", borderRadius: "2px" }
+                      : undefined
+                  }
+                >
+                  {widget.content}
+                </span>
               </p>
             )}
             {(widget.items ?? []).length > 0 && (
-              <ul className={`space-y-1 ${bodySize} text-slate-800`}>
+              <ul style={typoStyle} className={`space-y-1 ${bodySize} text-slate-800`}>
                 {(widget.items ?? []).map((q, idx) => (
                   <li key={idx} className="leading-snug">
                     {q}
@@ -1470,6 +1901,295 @@ export function WidgetRenderer({
             </tbody>
           </table>
         </div>
+      );
+
+    // Formes, SmartArt, Graphiques & Médias
+    case "shape": {
+      const kind: ShapeKind = widget.shapeKind ?? "rounded_rect";
+      const fill =
+        widget.shapeFill === "transparent" || widget.shapeFill === "none"
+          ? "none"
+          : widget.shapeFill || `${tone.fillHex}1F`;
+      const stroke =
+        widget.shapeStroke === "transparent" || widget.shapeStroke === "none"
+          ? "none"
+          : widget.shapeStroke || tone.strokeHex;
+      return (
+        <div className="relative h-full w-full flex items-center justify-center overflow-hidden">
+          <div className="absolute inset-0">
+            <ShapeSvg kind={kind} fill={fill} stroke={stroke} />
+          </div>
+          {(widget.title || widget.content) && (
+            <div
+              style={typoStyle}
+              className={`relative z-10 px-4 py-2 text-center max-w-[88%] ${bodySize} ${bodyTypo} text-slate-900 font-medium leading-snug`}
+            >
+              {widget.title && <p className="font-semibold">{widget.title}</p>}
+              {widget.content && <p className="text-[11px] mt-0.5">{widget.content}</p>}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    case "smartart_org": {
+      const rootLabel = widget.content || widget.title || "Sommet";
+      const nodes = widget.items ?? ["Branche A | Élément 1, Élément 2", "Branche B | Élément 3"];
+      return (
+        <div className={`h-full border rounded-lg p-3 bg-white flex flex-col overflow-hidden ${tone.border}`}>
+          <div className="flex items-center gap-2 mb-2 shrink-0">
+            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${tone.badgeBg}`}>
+              {widget.badge || "Organigramme"}
+            </span>
+            <h3 className={`text-xs font-semibold truncate ${tone.headingText}`}>{widget.title}</h3>
+          </div>
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2">
+            <div
+              className="px-4 py-1.5 rounded-md text-xs font-semibold text-white shadow-xs"
+              style={{ backgroundColor: tone.strokeHex }}
+            >
+              {rootLabel}
+            </div>
+            <div className="w-px h-2.5 bg-slate-300" />
+            <div
+              className="w-full grid gap-2 border-t border-slate-300 pt-2"
+              style={{ gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, nodes.length))}, minmax(0, 1fr))` }}
+            >
+              {nodes.map((line, idx) => {
+                const [head, subsRaw] = line.split("|");
+                const subs = (subsRaw ?? "")
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                return (
+                  <div key={idx} className="flex flex-col items-center text-center gap-1">
+                    <div className={`w-full px-2 py-1 rounded border text-[11px] font-semibold ${tone.border} ${tone.softBg} ${tone.headingText}`}>
+                      {(head ?? "").trim()}
+                    </div>
+                    {subs.map((sub, k) => (
+                      <span key={k} className="w-full px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] text-slate-700 truncate">
+                        {sub}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    case "smartart_pyramid": {
+      const levels = widget.items ?? ["Sommet", "Intermédiaire", "Base"];
+      const total = Math.max(1, levels.length);
+      return (
+        <div className={`h-full border rounded-lg p-3 bg-white flex flex-col overflow-hidden ${tone.border}`}>
+          <div className="flex items-center gap-2 mb-2 shrink-0">
+            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${tone.badgeBg}`}>
+              {widget.badge || "Pyramide"}
+            </span>
+            <h3 className={`text-xs font-semibold truncate ${tone.headingText}`}>{widget.title}</h3>
+          </div>
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5 px-2">
+            {levels.map((lvl, idx) => {
+              const widthPct = Math.round(38 + ((idx + 1) / total) * 62);
+              const opacity = 0.95 - idx * 0.14;
+              return (
+                <div
+                  key={idx}
+                  style={{ width: `${widthPct}%`, backgroundColor: tone.fillHex, opacity: Math.max(0.45, opacity) }}
+                  className="py-1.5 px-3 rounded text-center text-[11px] font-semibold text-white truncate shadow-xs"
+                >
+                  {lvl}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    case "pie_chart": {
+      const data = widget.chartData ?? [
+        { label: "A", value: 45 },
+        { label: "B", value: 35 },
+        { label: "C", value: 20 },
+      ];
+      const total = Math.max(1, data.reduce((s, d) => s + Math.max(0, d.value), 0));
+      const palette = ["#1d4ed8", "#059669", "#d97706", "#7c3aed", "#dc2626", "#0891b2"];
+      let angle = -Math.PI / 2;
+      const cx = 54;
+      const cy = 54;
+      const r = 46;
+      return (
+        <div className={`h-full border rounded-lg p-3 bg-white flex flex-col overflow-hidden ${tone.border}`}>
+          <div className="flex items-center gap-2 mb-2 shrink-0">
+            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${tone.badgeBg}`}>
+              {widget.badge || "Circulaire"}
+            </span>
+            <h3 className={`text-xs font-semibold truncate ${tone.headingText}`}>{widget.title}</h3>
+          </div>
+          <div className="flex-1 min-h-0 flex items-center justify-center gap-4">
+            <svg viewBox="0 0 108 108" className="w-28 h-28 shrink-0" aria-hidden="true">
+              {data.map((d, idx) => {
+                const sliceAngle = (Math.max(0, d.value) / total) * 2 * Math.PI;
+                if (sliceAngle <= 0.001) return null;
+                const a0 = angle;
+                const a1 = angle + sliceAngle;
+                angle = a1;
+                if (sliceAngle >= 2 * Math.PI - 0.001) {
+                  return <circle key={idx} cx={cx} cy={cy} r={r} fill={palette[idx % palette.length]} />;
+                }
+                const x0 = cx + r * Math.cos(a0);
+                const y0 = cy + r * Math.sin(a0);
+                const x1 = cx + r * Math.cos(a1);
+                const y1 = cy + r * Math.sin(a1);
+                const large = sliceAngle > Math.PI ? 1 : 0;
+                const path = `M ${cx} ${cy} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+                return <path key={idx} d={path} fill={palette[idx % palette.length]} stroke="#ffffff" strokeWidth="1.5" />;
+              })}
+            </svg>
+            <ul className="space-y-1 text-[11px] min-w-0">
+              {data.map((d, idx) => (
+                <li key={idx} className="flex items-center gap-1.5 text-slate-800">
+                  <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: palette[idx % palette.length] }} />
+                  <span className="truncate">{d.label}</span>
+                  <span className="font-mono text-[10px] text-slate-500 tabular-nums shrink-0">
+                    ({Math.round((Math.max(0, d.value) / total) * 100)}%)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      );
+    }
+
+    case "qr_code": {
+      const targetUrl = widget.linkUrl || widget.content || "https://eduscol.education.fr";
+      return (
+        <div className={`h-full border rounded-lg p-2.5 bg-white flex items-center gap-3 overflow-hidden ${tone.border}`}>
+          <QrSvg value={targetUrl} />
+          <div className="min-w-0 flex-1 space-y-1">
+            <span className={`inline-block px-2 py-0.5 rounded text-[10.5px] font-semibold ${tone.badgeBg}`}>
+              {widget.badge || "QR Code"}
+            </span>
+            <h3 className={`text-xs font-semibold truncate ${tone.headingText}`}>{widget.title}</h3>
+            {widget.qrLabel && <p className="text-[11px] text-slate-700 line-clamp-2">{widget.qrLabel}</p>}
+            <p className="text-[10px] font-mono text-slate-500 truncate">{targetUrl}</p>
+          </div>
+        </div>
+      );
+    }
+
+    case "hyperlink": {
+      const href = getSafeExternalUrl(widget.linkUrl || widget.content);
+      return (
+        <div className={`h-full border rounded-lg px-3 py-2 flex items-center justify-between gap-2 overflow-hidden ${tone.border} ${tone.softBg}`}>
+          <div className="min-w-0 flex-1">
+            <p className={`text-xs font-semibold truncate ${tone.headingText}`}>{widget.title || "Lien hypertexte"}</p>
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                if (interactive) e.preventDefault();
+              }}
+              className="text-[11px] text-blue-700 underline truncate block"
+            >
+              {widget.content || href}
+            </a>
+          </div>
+          <ExternalLink className="w-4 h-4 text-blue-700 shrink-0" aria-hidden="true" />
+        </div>
+      );
+    }
+
+    // Références
+    case "footnote":
+      return (
+        <div className="h-full border-t border-slate-300 pt-1.5 px-1 text-[10.5px] text-slate-600 overflow-hidden">
+          <p style={typoStyle} className={`${bodyTypo} leading-snug`}>
+            <sup className="font-mono font-bold text-slate-900 mr-1">{widget.badge || "1"}</sup>
+            {widget.title ? <strong className="text-slate-800 mr-1">{widget.title} :</strong> : null}
+            {widget.content}
+          </p>
+        </div>
+      );
+
+    case "illustration_table":
+      return (
+        <div className="h-full border border-slate-200 rounded-lg overflow-hidden bg-white flex flex-col">
+          <div className={`px-3 py-1.5 flex items-center gap-2 shrink-0 ${tone.solidBg}`}>
+            <span className="text-[11px] font-semibold opacity-90">{widget.badge || "Références"}</span>
+            <h3 className="text-xs font-semibold truncate">{widget.title}</h3>
+          </div>
+          <div className="p-3 space-y-1.5 overflow-hidden">
+            {(widget.tocItems ?? []).map((item, idx) => (
+              <div key={idx} className="flex items-baseline gap-2 text-[11.5px]">
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold shrink-0 ${tone.badgeBg}`}>
+                  {item.number}
+                </span>
+                <span className="text-slate-800 truncate max-w-[70%]">{item.title}</span>
+                <span className="flex-1 border-b border-dotted border-slate-300" />
+                <span className="font-mono text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                  p. {item.pageNumber}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+
+    case "index_block":
+      return (
+        <div className={`h-full border rounded-lg p-3 overflow-hidden bg-white ${tone.border}`}>
+          <div className="flex items-center gap-2 pb-1.5 mb-2 border-b border-slate-200">
+            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${tone.badgeBg}`}>
+              {widget.badge || "Index"}
+            </span>
+            <h3 className={`text-xs font-semibold truncate ${tone.headingText}`}>{widget.title}</h3>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
+            {(widget.vocabEntries ?? []).map((entry, idx) => (
+              <div key={idx} className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-0.5">
+                <dt className="font-semibold text-slate-900 truncate">{entry.term}</dt>
+                <dd className="font-mono text-[10.5px] text-slate-600 shrink-0 tabular-nums">{entry.definition}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      );
+
+    case "bibliography_block":
+      return (
+        <div className={`h-full border rounded-lg p-3 overflow-hidden bg-white ${tone.border}`}>
+          <div className="flex items-center gap-2 pb-1.5 mb-2 border-b border-slate-200">
+            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${tone.badgeBg}`}>
+              {widget.badge || "Bibliographie"}
+            </span>
+            <h3 className={`text-xs font-semibold truncate ${tone.headingText}`}>{widget.title}</h3>
+          </div>
+          <ul className="space-y-1 text-[11.5px] text-slate-700">
+            {(widget.items ?? []).map((src, idx) => (
+              <li key={idx} className="flex items-start gap-2 leading-snug">
+                <span className="font-mono text-[10.5px] font-semibold text-slate-500 shrink-0">[{idx + 1}]</span>
+                <span>{src}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+
+    case "graphic_element":
+      return (
+        <SpecialGraphicRenderer
+          widget={widget}
+          themeId={themeId}
+          typoStyle={typoStyle}
+          bodyTypo={bodyTypo}
+        />
       );
   }
 }
